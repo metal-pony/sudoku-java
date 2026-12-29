@@ -532,96 +532,73 @@ public class Sudoku {
         return strb.toString();
     }
 
-    private static class PuzzleSearchNode {
-        Sudoku sudoku = new Sudoku();
+    static class PuzzleSearchNode extends Node<Sudoku> {
         SudokuMask mask;
         int emptyCellIndex = -1;
         int candidates = -1;
 
-        // PuzzleSearchNode() {}
         PuzzleSearchNode(Sudoku src, SudokuMask m) {
+            super(null, new Sudoku());
             mask = m;
             load(src);
         }
+
         PuzzleSearchNode(PuzzleSearchNode other) {
+            super(other, new Sudoku());
             this.mask = other.mask;
-            sudoku.copyFrom(other.sudoku);
+            data.copyFrom(other.data);
             this.emptyCellIndex = other.emptyCellIndex;
             this.candidates = other.candidates;
         }
 
         void load(Sudoku src) {
-            sudoku.copyFrom(src);
+            data.copyFrom(src);
             pickCell();
         }
 
         void pickCell() {
-            emptyCellIndex = sudoku.pickEmptyCellFromMask(mask);
-            candidates = (emptyCellIndex == -1) ? 0 : sudoku.candidates[emptyCellIndex];
+            emptyCellIndex = data.pickEmptyCellFromMask(mask);
+            candidates = (emptyCellIndex == -1) ? 0 : data.candidates[emptyCellIndex];
         }
 
-        PuzzleSearchNode next() {
+        @Override
+        public PuzzleSearchNode next() {
             // No further branches to try (sudoku is probably invalid or solved).
-            if (!maybeHasNext()) return null;
+            if (!hasNext()) return null;
 
-            // Recycle a node if there are any.
-            PuzzleSearchNode nextNode = new PuzzleSearchNode(this);
-            // nextNode.sudoku.copyFrom(sudoku);
+            PuzzleSearchNode n = new PuzzleSearchNode(this);
+            Sudoku nSudoku = n.data();
 
             // Pick a random candidate and set it in the next node.
             // If the choice renders the puzzle invalid, pick a new candidate.
             // If all choices are invalid, return null (no next).
-            int[] candidateDigits = CANDIDATES[candidates];
-            int randomCandidateDigit = candidateDigits[ThreadLocalRandom.current().nextInt(candidateDigits.length)];
-            nextNode.sudoku.setDigit(emptyCellIndex, randomCandidateDigit);
-            candidates &= ~(ENCODER[randomCandidateDigit]);
+            int chosenDigit = ArraysUtil.chooseRandom(CANDIDATES[candidates]);
+            nSudoku.setDigit(emptyCellIndex, chosenDigit);
+            candidates &= ~(ENCODER[chosenDigit]);
 
-            if (nextNode.sudoku.isValid) {
-                for (int ni : CELL_NEIGHBORS[emptyCellIndex]) {
-                    nextNode.sudoku.reduceCandidates(ni);
-                }
-            }
+            // setDigit may have invalidated the puzzle
+            if (!nSudoku.isValid) return next();
+            nSudoku.reduceNeighborCandidates(emptyCellIndex);
+            // reducing candidates may also invalidate the puzzle
+            if (!nSudoku.isValid) return next();
 
-            if (nextNode.sudoku.isValid) {
-                nextNode.pickCell();
-                return nextNode;
-            } else {
-                return next();
-            }
-
-            // Alternate logic -- not yet tested
-            // do {
-            //     int[] candidateDigits = CANDIDATES[candidates];
-            //     int randomCandidateDigit = candidateDigits[ThreadLocalRandom.current().nextInt(candidateDigits.length)];
-            //     nextNode.sudoku.setDigit(emptyCellIndex, randomCandidateDigit);
-            //     candidates &= ~(ENCODER[randomCandidateDigit]);
-            // } while (!nextNode.sudoku.isValid && candidates > 0);
-            // if (!nextNode.sudoku.isValid || candidates == 0) return null;
-
-            // for (int ni : CELL_NEIGHBORS[emptyCellIndex]) {
-            //     nextNode.sudoku.constrainCell(ni);
-            // }
-            // if (!nextNode.sudoku.isValid) return null;
-            // nextNode.pickCell();
-
-            // return nextNode;
+            n.pickCell();
+            return n;
         }
 
         List<PuzzleSearchNode> nexts() {
             // No further branches to try (sudoku is probably invalid or solved).
-            if (!maybeHasNext()) return null;
+            if (!hasNext()) return null;
 
             ArrayList<PuzzleSearchNode> nextNodes = new ArrayList<>();
 
             Sudoku s = new Sudoku();
             for (int d : CANDIDATES[candidates]) {
-                s.copyFrom(this.sudoku);
+                s.copyFrom(this.data);
                 s.setDigit(emptyCellIndex, d);
 
                 if (s.isValid) {
-                    for (int ni : CELL_NEIGHBORS[emptyCellIndex]) {
-                        s.reduceCandidates(ni);
-                    }
+                    s.reduceNeighborCandidates(emptyCellIndex);
                 }
 
                 if (s.isValid) {
@@ -633,8 +610,9 @@ public class Sudoku {
             return nextNodes;
         }
 
-        boolean maybeHasNext() {
-            return (candidates > 0 && sudoku.isValid);
+        @Override
+        public boolean hasNext() {
+            return (candidates > 0 && data.isValid);
         }
 
         @Override
@@ -682,11 +660,7 @@ public class Sudoku {
             int ci = areaIndices[i];
             if (mask.testBit(ci)) {
                 p.setDigit(ci, digits[index++]);
-                for (int ni : CELL_NEIGHBORS[ci]) {
-                    // p.reduceCell(ni);
-                    // p.candidates[ni] &= ~p.cellConstraints(ni);
-                    p.reduceCandidates(ni);
-                }
+                p.reduceNeighborCandidates(ci);
             }
         }
 
@@ -695,7 +669,7 @@ public class Sudoku {
 
         while (!stack.isEmpty()) {
             PuzzleSearchNode top = stack.peek();
-            p = top.sudoku;
+            p = top.data;
             if (p.numClues() == mask.bitCount()) {
                 int flag = p.solutionsFlag();
                 if (flag == 1) {
@@ -1205,11 +1179,30 @@ public class Sudoku {
     }
 
     /**
+     * Reduces candidate values across the board using constraints
+     * of set cells. Does not recurse. Does not set digits if a single
+     * candidate remains.
+     */
+    public void reduceCandidates() {
+        for (int ci = 0; ci < SPACES; ci++) reduceCandidates(ci);
+    }
+
+    /**
+     * Reduces candidate values for each neighboring cell to the on given,
+     * @param ci Cell index.
+     */
+    public void reduceNeighborCandidates(int ci) {
+        for (int ni : CELL_NEIGHBORS[ci]) {
+            reduceCandidates(ni);
+        }
+    }
+
+    /**
      * Attempts to reduce the candidates of the specified cell only.
      * Does not recurse.
      * @param ci Cell index.
      */
-    void reduceCandidates(int ci) {
+    public void reduceCandidates(int ci) {
         if (digits[ci] > 0 || isDigit(candidates[ci])) return;
 
         candidates[ci] &= ~cellConstraints(ci);
