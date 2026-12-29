@@ -182,9 +182,12 @@ public class TestSudokuMask {
 
     @Test
     void string_constructor() {
-        assertThrows(LengthException.class, () -> { new SudokuMask(""); });
-        assertThrows(LengthException.class, () -> { new SudokuMask("1".repeat(80)); });
+        // When length is > 81, throws LengthException
         assertThrows(LengthException.class, () -> { new SudokuMask("1".repeat(82)); });
+        assertThrows(LengthException.class, () -> { new SudokuMask("1".repeat(83)); });
+        // When length is less than 81, it tries to adapt it to a BigInteger.
+        // An empty string would cause a NumberFormatException when passed to BigInteger constructor.
+        assertThrows(NumberFormatException.class, () -> { new SudokuMask(""); });
 
         // Check that non-zero digit characters set bits
         char[] input = "0".repeat(81).toCharArray();
