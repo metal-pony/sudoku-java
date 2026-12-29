@@ -116,13 +116,24 @@ public class SudokuMask implements Comparable<SudokuMask>, Comparator<SudokuMask
     int bitsSet;
 
     /**
-     * Creates a new SudokuMask from the given sudoku string.
-     * Non-digit and '0' characters translate to unset bits.
-     * @param sudokuStr String data used for initialization.
+     * Creates a new SudokuMask from the given string.
+     * The string can either represent a sudoku grid (length 81),
+     * or a BigInteger in decimal or hexadecimal (when prefixed with "0x").
+     * Note for sudoku strings: Non-digit characters are translated as unset bits.
+     * @param str String data used for initialization.
      * @throws LengthException If the string length is not 81.
      */
-    public SudokuMask(String sudokuStr) {
-        this(sudokuStr.toCharArray());
+    public SudokuMask(String str) {
+        this();
+        if (str.length() > SPACES) throw new LengthException();
+        if (str.length() == SPACES) {
+            set(str.toCharArray());
+        } else {
+            set(str.startsWith("0x") ?
+                new BigInteger(str.substring(2), 16) :
+                new BigInteger(str)
+            );
+        }
     }
 
     /**
@@ -133,7 +144,7 @@ public class SudokuMask implements Comparable<SudokuMask>, Comparator<SudokuMask
      */
     public SudokuMask(char[] vals) {
         this();
-        setFromCharArr(vals);
+        set(vals);
     }
 
     /**
@@ -150,32 +161,16 @@ public class SudokuMask implements Comparable<SudokuMask>, Comparator<SudokuMask
      */
     public SudokuMask(SudokuMask other) {
         this();
-        System.arraycopy(other.bytes, 0, bytes, 0, 11);
-        this.bitsSet = other.bitsSet;
+        set(other);
     }
 
     /**
      * Creates a new SudokuMask using the bytes from the given BigInteger.
-     * If <code>big</code> has more than 11 bytes, an error is thrown.
-     * <code>big</code> with fewer than 11 bytes is valid, indicating that
-     * the remaining bits are unset.
      * @param big BigInteger used to map the mask bits.
      */
     public SudokuMask(BigInteger big) {
         this();
-        byte[] bigBytes = big.toByteArray();
-        final int len = bigBytes.length;
-        if (len > NUM_BYTES) {
-            throw new IllegalArgumentException(
-                String.format("bigint too large (%d bytes)", len)
-            );
-        }
-        if (len == NUM_BYTES) bigBytes[0] &= (byte)1;
-        int offset = NUM_BYTES - len;
-        for (int i = 0; i < len; i++) {
-            bytes[i + offset] = bigBytes[i];
-            bitsSet += Integer.bitCount(Byte.toUnsignedInt(bigBytes[i]));
-        }
+        set(big);
     }
 
     /**
@@ -183,9 +178,12 @@ public class SudokuMask implements Comparable<SudokuMask>, Comparator<SudokuMask
      * Nonzero digit characters will be mapped to set bits; all other characters
      * will be mapped to bits unset.
      * @param arr Character array to map data from.
+     * @return This SudokuMask for convenience.
      */
-    private void setFromCharArr(char[] arr) {
+    public SudokuMask set(char[] arr) {
         if (arr == null || arr.length != SPACES) throw new LengthException();
+        this.bitsSet = 0;
+        Arrays.fill(this.bytes, (byte)0);
         for (int i = 0; i < SPACES; i++) {
             if (arr[i] > '0' && arr[i] <= '9') {
                 this.bitsSet++;
@@ -194,6 +192,45 @@ public class SudokuMask implements Comparable<SudokuMask>, Comparator<SudokuMask
                 this.bytes[bsi] |= (byte)(128 >>> bi);
             }
         }
+        return this;
+    }
+
+    /**
+     * Maps the bytes in the given BigInteger to this mask.
+     * If <code>big</code> has more than 11 bytes, an error is thrown.
+     * <code>big</code> with fewer than 11 bytes is valid, indicating that
+     * the remaining bits are unset.
+     * @param big BigInteger used to map the mask bits.
+     * @return This SudokuMask for convenience.
+     */
+    public SudokuMask set(BigInteger big) {
+        byte[] bigBytes = big.toByteArray();
+        final int len = bigBytes.length;
+        if (len > NUM_BYTES) {
+            throw new IllegalArgumentException(
+                String.format("bigint too large (%d bytes)", len)
+            );
+        }
+        this.bitsSet = 0;
+        Arrays.fill(this.bytes, (byte)0);
+        if (len == NUM_BYTES) bigBytes[0] &= (byte)1;
+        int offset = NUM_BYTES - len;
+        for (int i = 0; i < len; i++) {
+            bytes[i + offset] = bigBytes[i];
+            bitsSet += Integer.bitCount(Byte.toUnsignedInt(bigBytes[i]));
+        }
+        return this;
+    }
+
+    /**
+     * Copies the given SudokuMask data into this mask.
+     * @param other SudokuMask to map data from.
+     * @return This SudokuMask for convenience.
+     */
+    public SudokuMask set(SudokuMask other) {
+        System.arraycopy(other.bytes, 0, bytes, 0, 11);
+        this.bitsSet = other.bitsSet;
+        return this;
     }
 
     /**
