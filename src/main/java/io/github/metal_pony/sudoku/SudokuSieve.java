@@ -265,6 +265,19 @@ public class SudokuSieve {
     }
 
     /**
+     * Generates a number of unavoidable sets using digit and area combinations.
+     * @param level (2 to 4 recommended) Number of digits or areas associated with combos.
+     * @param threads Number of threads to use.
+     */
+    public void seed(int level, int threads) {
+        List<Runnable> seedWork = new ArrayList<>();
+        fullPrintCombos(level).forEach(mask -> {
+            seedWork.add(() -> searchForUAs(mask));
+        });
+        Main.runWithThreads(seedWork, threads);
+    }
+
+    /**
      * Generates a List of SudokuMask. Each mask is a puzzle filter for a combination
      * of sudoku board areas (rows, columns, or regions). Level determines how
      * many areas are used to build the filter masks. For example, when
