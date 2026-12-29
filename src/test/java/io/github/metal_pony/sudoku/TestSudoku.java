@@ -1119,6 +1119,25 @@ public class TestSudoku {
         }
     }
 
+    @Test
+    void bytesSerialization() {
+        int T = 10;
+        for (int t = 0; t < T; t++) {
+            Sudoku config = Sudoku.generateConfig();
+            byte[] bytes = config.toByteArray();
+            Sudoku deserialized = new Sudoku(bytes);
+            assertEquals(config.toString(), deserialized.toString());
+            assertArrayEquals(config.toArray(), deserialized.toArray());
+        }
+        for (int t = 0; t < T; t++) {
+            Sudoku puzzle = Sudoku.generatePuzzle(27);
+            byte[] bytes = puzzle.toByteArray();
+            Sudoku deserialized = new Sudoku(bytes);
+            assertEquals(puzzle.toString(), deserialized.toString());
+            assertArrayEquals(puzzle.toArray(), deserialized.toArray());
+        }
+    }
+
     /** All the solutions to `puzzleFigure`. */
     private String[] copyPuzzleFixtureSolutions() {
         return new String[] {

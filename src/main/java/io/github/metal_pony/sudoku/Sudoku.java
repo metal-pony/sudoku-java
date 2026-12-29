@@ -780,18 +780,6 @@ public class Sudoku {
         copyFrom(digits);
     }
 
-    /** Helper that converts byte[] representation of sudoku board into int[].*/
-    private static int[] fromBytes(byte[] bytes) {
-        if (bytes.length != 41) throw new IllegalArgumentException("bytes length must be 41");
-        int[] _digits = new int[SPACES];
-        for (int bi = 0; bi < 40; bi++) {
-            _digits[2*bi] = (int)( (bytes[bi] >>> 4) & 0xf );
-            _digits[2*bi + 1] = (int)( bytes[bi] & 0xf );
-        }
-        _digits[80] = (int)( (bytes[40] >>> 4) & 0xf );
-        return _digits;
-    }
-
     /**
      * Creates a new Sudoku instance from a given byte array.
      * The array must be a specific length (41), as each byte will cover 2 cells.
@@ -799,7 +787,8 @@ public class Sudoku {
      * @throws IllegalArgumentException if the byte array length is not 41.
      */
     public Sudoku(byte[] bytes) {
-        this(fromBytes(bytes));
+        this();
+        copyFrom(bytes);
     }
 
     /**
@@ -841,6 +830,26 @@ public class Sudoku {
         reset();
 
         for (int ci = 0; ci < SPACES; ci++) {
+            int d = digits[ci];
+            if (d > 0 && d <= DIGITS) {
+                setDigit(ci, d);
+            }
+        }
+    }
+
+    /**
+     * Overwrites the state of this instance with the given sudoku array.
+     * @param digits Sudoku board digits.
+     */
+    public void copyFrom(byte[] digits) {
+        if (digits.length != SPACES) {
+            throw new IllegalArgumentException("digits array has bad length");
+        }
+
+        reset();
+
+        for (int ci = 0; ci < SPACES; ci++) {
+            // if (checkNonzeroDigit(digits[ci])) {
             int d = digits[ci];
             if (d > 0 && d <= DIGITS) {
                 setDigit(ci, d);
@@ -2620,19 +2629,14 @@ public class Sudoku {
 
     /**
      * Builds a byte array representation of this sudoku.
-     * For use with <code>new Sudoku(bytesArr)</code>.
-     * @return A 41-length byte array containing this sudoku's digit information.
+     * For use with <code>new Sudoku(byte[])</code>.
+     * @return A 81-length byte array of this sudoku's digits.
      */
     public byte[] toByteArray() {
-        if (numEmptyCells == SPACES) return new byte[41];
-
-        int len = 41;
-        byte[] result = new byte[len];
-        for (int i = 0; i < len - 1; i++) {
-            result[i] = (byte)( ((digits[i*2] & 0xf) << 4) + (digits[i*2 + 1] & 0xf) );
+        byte[] bytes = new byte[SPACES];
+        for (int i = 0; i < SPACES; i++) {
+            bytes[i] = (byte)digits[i];
         }
-        result[40] = (byte)( ((digits[80] & 0xf) << 4) + 0xf );
-
-        return result;
+        return bytes;
     }
 }
