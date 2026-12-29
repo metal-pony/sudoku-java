@@ -1,5 +1,6 @@
 package io.github.metal_pony.sudoku;
 
+import java.math.BigInteger;
 import java.util.ArrayList;
 import java.util.Arrays;
 import java.util.Collection;
@@ -19,6 +20,84 @@ import static io.github.metal_pony.sudoku.Constants.*;
  * check against a given puzzle mask.
  */
 public class SudokuSieve {
+    /**
+     * Gets a byte array representation of this sieve.
+     * Organized as such:
+     * <ul>
+     * <li>81 bytes: Sudoku digit data</li>
+     * <li>4 bytes (int): Sieve size</li>
+     * <li>every 11-byte block after: Sieve items</li>
+     * </ul>
+     * @return New byte array containing sieve data.
+     */
+    public byte[] toByteArray() {
+        // config + size + (item * size)
+        int nb = 81 + 4 + 11 * size;
+        byte[] b = new byte[nb];
+        int i = 0;
+
+        // Config digits
+        System.arraycopy(_config.toByteArray(), 0, b, i, SPACES);
+        i += SPACES;
+
+        // Size
+        b[i++] = (byte)((size >> 24) & 0xff);
+        b[i++] = (byte)((size >> 16) & 0xff);
+        b[i++] = (byte)((size >> 8) & 0xff);
+        b[i++] = (byte)(size & 0xff);
+
+        // Items
+        for (SudokuMask item : items()) {
+            System.arraycopy(item.toByteArray(), 0, b, i, SudokuMask.NUM_BYTES);
+            i += SudokuMask.NUM_BYTES;
+        }
+
+        return b;
+    }
+
+    /**
+     * Creates a new Sieve for the given data.
+     * @param bytes Array containing data to populate the sieve.
+     * @throws IllegalArgumentException If the given sudoku is not full and valid.
+     */
+    public SudokuSieve(byte[] bytes) {
+        if (bytes.length < 81) {
+            throw new IllegalArgumentException("bytes too small");
+        }
+        int[] configDigits = new int[SPACES];
+        int i = 0;
+        for (; i < SPACES; i++) {
+            configDigits[i] = bytes[i];
+        }
+        Sudoku config = new Sudoku(configDigits);
+        if (!config.isSolved()) {
+            throw new IllegalArgumentException("could not create sieve for malformed grid");
+        }
+
+        this._config = config;
+        this.board = configDigits;
+        this._itemGroupsByBitCount = new ArrayList<>(SPACES + 1);
+        for (int n = 0; n <= SPACES; n++) {
+            this._itemGroupsByBitCount.add(n, new ItemGroup(n));
+        }
+
+        int numItems = (
+            (bytes[i] << 24) |
+            (bytes[i + 1] << 16) |
+            (bytes[i + 2] << 8) |
+            bytes[i + 3]
+        );
+        i += 4;
+
+        int NUM_BYTES = SudokuMask.NUM_BYTES;
+        byte[] itemBytes = new byte[NUM_BYTES];
+        for (int n = 0; n < numItems; n++) {
+            System.arraycopy(bytes, i, itemBytes, 0, NUM_BYTES);
+            rawAdd(new SudokuMask(new BigInteger(itemBytes)));
+            i += NUM_BYTES;
+        }
+    }
+
     /**
      * Determines if the given mask `m` has at least one overlapping bit set with each
      * of the elements in the given items collection.
