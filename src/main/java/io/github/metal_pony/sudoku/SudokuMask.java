@@ -4,7 +4,9 @@ import java.math.BigInteger;
 import java.util.ArrayList;
 import java.util.Arrays;
 import java.util.Comparator;
+import java.util.HashMap;
 import java.util.List;
+import java.util.Map;
 import java.util.concurrent.ThreadLocalRandom;
 
 import static io.github.metal_pony.sudoku.Constants.*;
@@ -435,6 +437,18 @@ public class SudokuMask implements Comparable<SudokuMask>, Comparator<SudokuMask
             }
         }
         return result;
+    }
+
+    private static Map<SudokuMask, int[]> indicesCache = new HashMap<>();
+    public int[] toIndicesCached() {
+        synchronized (SudokuMask.class) {
+            int[] mbrs = indicesCache.get(this);
+            if (mbrs == null) {
+                mbrs = ArraysUtil.shuffle(toIndices());
+                indicesCache.put(new SudokuMask(this), mbrs);
+            }
+            return mbrs;
+        }
     }
 
     /**
