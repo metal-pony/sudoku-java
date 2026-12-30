@@ -333,4 +333,21 @@ public class TestSudokuSieve {
             }
         }
     }
+
+    @Test
+    void byte_serialization() {
+        List<SudokuSieve> allFixtures = new ArrayList<>();
+        allFixtures.addAll(fixtures2);
+        allFixtures.addAll(fixtures3);
+
+        for (SudokuSieve subject : allFixtures) {
+            SudokuSieve deserialized = new SudokuSieve(subject.toByteArray());
+            assertEquals(subject.size(), deserialized.size());
+            assertEquals(subject.config().toString(), deserialized.config().toString());
+
+            List<SudokuMask> subjectItems = subject.items(new ArrayList<>());
+            List<SudokuMask> items = deserialized.items(new ArrayList<>());
+            assertEquals(subjectItems, items);
+        }
+    }
 }

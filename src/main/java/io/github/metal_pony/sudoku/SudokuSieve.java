@@ -81,12 +81,10 @@ public class SudokuSieve {
             this._itemGroupsByBitCount.add(n, new ItemGroup(n));
         }
 
-        int numItems = (
-            (bytes[i] << 24) |
-            (bytes[i + 1] << 16) |
-            (bytes[i + 2] << 8) |
-            bytes[i + 3]
-        );
+        int numItems = 0;
+        for (int j = i; j < i + 4; j++) {
+            numItems = (numItems << 8) | (bytes[j] & 0xff);
+        }
         i += 4;
 
         int NUM_BYTES = SudokuMask.NUM_BYTES;
