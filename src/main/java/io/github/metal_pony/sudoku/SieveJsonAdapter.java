@@ -24,7 +24,7 @@ import com.google.gson.stream.JsonWriter;
  * where `config` is a valid Sudoku configuration, and `items` are BigIntegers
  * as strings.
  */
-public class SudokuSieveJsonAdapter extends TypeAdapter<Sieve> {
+public class SieveJsonAdapter extends TypeAdapter<Sieve> {
     /** Error message displayed when encountering unexpected json.*/
     static final String UNEXPECTED_NAME = "Unexpected name in sudoku sieve json: %s";
 
@@ -34,7 +34,7 @@ public class SudokuSieveJsonAdapter extends TypeAdapter<Sieve> {
     /**
      * Creates a new SudokuSieveJsonAdapter.
      */
-    public SudokuSieveJsonAdapter() {
+    public SieveJsonAdapter() {
         super();
     }
 

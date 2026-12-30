@@ -479,7 +479,7 @@ public class SieveSearcher {
 
     @Override
     public void write(JsonWriter writer, SieveSearcher searcher) throws IOException {
-      SudokuSieveJsonAdapter sieveAdapter = new SudokuSieveJsonAdapter();
+      SieveJsonAdapter sieveAdapter = new SieveJsonAdapter();
       NodeJsonAdapter nodeJsonAdapter = new NodeJsonAdapter();
 
       writer.beginObject();
@@ -508,7 +508,7 @@ public class SieveSearcher {
         return null;
       }
 
-      SudokuSieveJsonAdapter sieveAdapter = new SudokuSieveJsonAdapter();
+      SieveJsonAdapter sieveAdapter = new SieveJsonAdapter();
       NodeJsonAdapter nodeJsonAdapter = new NodeJsonAdapter();
 
       SieveSearcher searcher = new SieveSearcher(null, 81, null);
