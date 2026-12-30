@@ -1,691 +1,546 @@
 package io.github.metal_pony.sudoku;
 
-import java.time.LocalDateTime;
+import java.io.IOException;
 import java.util.ArrayList;
 import java.util.HashMap;
-import java.util.HashSet;
-import java.util.LinkedList;
 import java.util.List;
 import java.util.Map;
-import java.util.Queue;
-import java.util.Set;
-import java.util.Stack;
+import java.util.concurrent.ArrayBlockingQueue;
+import java.util.concurrent.BlockingQueue;
+import java.util.concurrent.LinkedBlockingQueue;
+import java.util.concurrent.ThreadPoolExecutor;
+import java.util.concurrent.TimeUnit;
+import java.util.concurrent.atomic.AtomicLong;
+import java.util.function.BiPredicate;
 
-import static io.github.metal_pony.sudoku.Constants.*;
-import io.github.metal_pony.sudoku.util.ArraysUtil;
+import com.google.gson.JsonParseException;
+import com.google.gson.TypeAdapter;
+import com.google.gson.stream.JsonReader;
+import com.google.gson.stream.JsonToken;
+import com.google.gson.stream.JsonWriter;
+
+import io.github.metal_pony.sudoku.SieveSearcher.Node.NodeJsonAdapter;
 
 /**
- * Used to perform a hitting-set puzzle search given a solution and
- * a pre-generated sieve.
+ * Used to perform a hitting-set puzzle search using a sieve.
  */
 public class SieveSearcher {
-  class Choice {
-    int[] indices;
-    int current = -1; // Initialized to -1 so current() also returns -1
-    List<Integer> seenContributions;
-    List<SudokuMask> overlapping;
-
-    // TODO Keep track of another overlapping; for disjoint sets
-    DisjointSetsMap disjointOverlapping;
-
-    Choice() {
-      seenContributions = new ArrayList<>(8);
-      overlapping = new ArrayList<>(64);
-      // disjointOverlapping = new DisjointSetsMap(grid);
+  public static class Node {
+    Node prev;
+    SudokuMask mask;
+    SudokuMask seen;
+    int[] choices;
+    int index;
+    Node(Node prev, SudokuMask mask, SudokuMask seen, SudokuMask choices) {
+      this.prev = prev;
+      this.mask = new SudokuMask(mask);
+      this.seen = new SudokuMask(seen);
+      this.choices = choices.toIndicesCached();
+      this.index = this.choices.length;
+      rotate();
     }
-
-    void setChoices(int[] choices) {
-      indices = choices;
-      current = choices.length - 1;
-      while (
-        (current >= 0 && seenMask.testBit(choices[current])) //&&
-        // TODO This logic is wrong
-        //mask.bitCount() + disjointSetsMap.minToSatisfy(mask) >= maxClues
-      ) {
-        current--;
-      }
-
-      if (current >= 0) {
-        mask.setBit(indices[current]);
-        overlapping = sieve.removeOverlapping(indices[current], overlapping);
-        // disjointSetsMap.splitOutOverlapping(mask, disjointOverlapping);
-      }
-    }
-
     int current() {
-      return (current >= 0) ? indices[current] : -1;
+      return (this.index >= 0) ? this.choices[this.index] : -1;
     }
+    // Rotates this node to its alternative choice.
+    boolean rotate() {
+      if (index < 0) return false;
 
-    void putItemsBack() {
-      for (int i = overlapping.size() - 1; i >= 0; i--) {
-        sieve.rawAdd(overlapping.remove(i));
+      if (index < choices.length) {
+        mask.unsetBit(choices[index]);
+        seen.setBit(choices[index]);
       }
+      do {
+        index--;
+      } while (index >= 0 && seen.testBit(choices[index]));
+      if (index < 0) return false;
 
-      // disjointOverlapping.dumpTo(disjointSetsMap);
-
-      if (current >= 0) {
-        mask.unsetBit(indices[current]);
-      }
+      mask.setBit(choices[index]);
+      return true;
+    }
+    // Creates a new Node with choices extended from this one.
+    Node next(SudokuSieve sieve) {
+      if (index < 0) return null;
+      SudokuMask item = sieve.firstNotOverlapping(mask);
+      if (item == null) return null;
+      return new Node(this, mask, seen, item);
+    }
+    public Map<String,Object> toMap() {
+      return new HashMap<String, Object>(){{
+        put("mask", mask.toStringDots());
+        put("seen", seen.toStringDots());
+        put("choices", choices);
+        put("index", index);
+        put("prev", prev == null ? "null" : prev.toMap());
+      }};
     }
 
-    boolean hasNext() {
-      return current > 0;
-    }
+    public static class NodeJsonAdapter extends TypeAdapter<Node> {
+      /** Error message displayed when encountering unexpected json.*/
+      static final String UNEXPECTED_NAME = "Unexpected name in Node json: %s";
 
-    int next() {
-      if (current < 0) return -1;
-
-      putItemsBack();
-      seenMask.setBit(indices[current]);
-      seenContributions.add(indices[current]);
-
-      while (
-        (current >= 0 && seenMask.testBit(indices[current])) //&&
-        // TODO This logic is wrong
-        // mask.bitCount() + disjointSetsMap.minToSatisfy(mask) >= maxClues
-      ) {
-        current--;
-      }
-      if (current < 0) return -1;
-
-      mask.setBit(indices[current]);
-      sieve.removeOverlapping(indices[current], overlapping);
-      // disjointSetsMap.splitOutOverlapping(mask, disjointOverlapping);
-      return indices[current];
-    }
-
-    void releaseDead() {
-      for (int i = seenContributions.size() - 1; i >= 0; i--)
-        seenMask.unsetBit(seenContributions.remove(i));
-    }
-
-    public StringBuilder addToString(StringBuilder strb) {
-      strb.append('(');
-      for (int i = 0; i <= current; i++) {
-        if (i > 0) strb.append(',');
-        strb.append(indices[i]);
-      }
-      if (current < indices.length - 1) {
-        strb.append('/');
-        for (int i = current+1; i < indices.length; i++) {
-          if (i > current) strb.append(',');
-          strb.append(indices[i]);
+      @Override
+      public void write(JsonWriter writer, Node n) throws IOException {
+        writer.beginObject();
+        if (n.prev != null) {
+          writer.name("prev");
+          write(writer, n.prev);
         }
+        writer.name("mask").value(n.mask.toStringDots());
+        writer.name("seen").value(n.seen.toStringDots());
+        // writer.name("mask").value("0x" + n.mask.toBigInt().toString(16));
+        // writer.name("seen").value("0x" + n.seen.toBigInt().toString(16));
+        writer.name("index").value(n.index);
+        writer.name("choices");
+        writer.beginArray();
+        for (int choice : n.choices) {
+          writer.value(choice);
+        }
+        writer.endArray();
+        writer.endObject();
       }
-      strb.append(')');
-      return strb;
-    }
-  }
 
-  Sudoku grid;
-  SudokuSieve sieve;
-  /** Cache of the original sieve items. DO NOT MODIFY THIS LIST.*/
-  List<SudokuMask> origSieveItems;
-  /** Cache of cell indices associated with each sieve item. DO NOT MODIFY THIS MAP.*/
-  Map<SudokuMask,int[]> itemsIndices;
+      @Override
+      public Node read(JsonReader reader) throws IOException {
+        if (reader.peek() == JsonToken.NULL) {
+          reader.nextNull();
+          return null;
+        }
 
-  // TODO Use disjointSetsMap
-  DisjointSetsMap disjointSetsMap;
-
-  /** The current mask being analyzed during the search.*/
-  SudokuMask mask;
-  SudokuMask seenMask = new SudokuMask();
-
-  Stack<Choice> choiceStack;
-
-  int maxClues;
-
-  /**
-   * Creates a new SieveSearcher for the given SudokuSieve.
-   * @param sieve SudokuSieve used to initialize the searcher.
-   */
-  public SieveSearcher(SudokuSieve sieve) {
-    this(sieve, null);
-  }
-
-  /**
-   * Creates a new SieveSearcher for the given SudokuSieve.
-   * Also takes a baseMask which serves as a starting point for the search.
-   * @param sieve SudokuSieve used to initialize the searcher.
-   * @param baseMask SudokuMask used as the search starting point.
-   */
-  public SieveSearcher(SudokuSieve sieve, SudokuMask baseMask) {
-    this.grid = sieve.config();
-    this.origSieveItems = new ArrayList<>(sieve.size());
-    this.sieve = new SudokuSieve(grid);
-    this.itemsIndices = new HashMap<>(sieve.size());
-
-    for (SudokuMask item : sieve.items()) {
-      this.sieve.rawAdd(item);
-      this.origSieveItems.add(item);
-      // int[] prev = itemsIndices.put(item, ArraysUtil.shuffle(item.toIndices()));
-      int[] prev = itemsIndices.put(item, item.toIndices());
-      if (prev != null)
-        throw new RuntimeException("item already exists in indices map");
-    }
-
-    // disjointSetsMap = new DisjointSetsMap(grid);
-    // disjointSetsMap.build(3);
-
-    // System.out.printf("SieveSearcher initialized with %d sieve items. Disjoint set built with %d items.\n", sieve.size(), disjointSetsMap.size());
-
-    this.choiceStack = new Stack<>();
-    this.mask = (baseMask == null) ? new SudokuMask() : new SudokuMask(baseMask);
-    this.seenMask = (baseMask == null) ? new SudokuMask() : new SudokuMask(baseMask);
-  }
-
-  // Sample disjointSetsMap distribution (sieve level 2)
-  // [ 1]: 55
-  // [ 2]: 900
-  // [ 3]: 5378
-  // [ 4]: 12938
-  // [ 5]: 15296
-  // [ 6]: 10162
-  // [ 7]: 4024
-  // [ 8]: 929
-  // [ 9]: 120
-  // [10]: 7
-  // Sample disjointSetsMap distribution (sieve level 3)
-  // [ 1]: 362
-  // [ 2]: 19780
-  // [ 3]: 156182
-  // [ 4]: 300873
-  // [ 5]: 289510
-  // [ 6]: 170763
-  // [ 7]: 61649
-  // [ 8]: 12990
-  // [ 9]: 1450
-  // [10]: 72
-
-  /**
-   * [EXPERIMENTAL] Performs a sieve search with the maximum number of clues specified for
-   * the puzzle results.
-   * @param max Maximum number of clues a resulting puzzle may have.
-   */
-  public void search(int max) {
-    this.maxClues = max;
-    long sieveSize = sieve.size();
-
-    // This is functioning as the choice Stack.
-    // Choice instances are created once (here).
-    // When a cell is chosen, all remaining overlapping sieve items are taken from the sieve
-    //    and held with the choice.
-    // Then when a cell is removed as a choice, the items are put back into the sieve.
-    Choice[] choices = new Choice[maxClues];
-    for (int i = 0; i < maxClues; i++) choices[i] = new Choice();
-    choices[0].setChoices(itemsIndices.get(sieve.first()));
-    int depth = 1;
-
-    long checked = 0L;
-    long checkedSinceLastPrint = 0L;
-    final long checkedToPrint = 10_000_000L;
-
-    long puzzles = 0L; // Number of puzzles found directly from running this search
-
-    // Set<SudokuMask> minPzzls = new HashSet<>();
-    // Set<SudokuMask> crunchySet = new HashSet<>();
-
-    while (depth > 0) {
-      checked++;
-      checkedSinceLastPrint++;
-      Choice top = choices[depth - 1];
-
-      // Print progress if it's been a while.
-      if (checkedSinceLastPrint > checkedToPrint) {
-        checkedSinceLastPrint -= checkedToPrint;
-        StringBuilder strb = new StringBuilder();
-        for (Choice c : choices) {
-          if (c.current() >= 0) {
-            c.addToString(strb);
-            strb.append(' ');
+        Node node = new Node(null, new SudokuMask(), new SudokuMask(), new SudokuMask());
+        reader.beginObject();
+        while (reader.hasNext()) {
+          String name = reader.nextName();
+          switch (name) {
+            case "prev":
+              node.prev = read(reader);
+              break;
+            case "mask":
+              node.mask = new SudokuMask(reader.nextString());
+              break;
+            case "seen":
+              node.seen = new SudokuMask(reader.nextString());
+              break;
+            case "index":
+              node.index = reader.nextInt();
+              break;
+            case "choices":
+              List<Integer> choicesList = new ArrayList<>();
+              reader.beginArray();
+              while (reader.hasNext()) {
+                choicesList.add(reader.nextInt());
+              }
+              reader.endArray();
+              node.choices = new int[choicesList.size()];
+              for (int i = 0; i < choicesList.size(); i++) {
+                node.choices[i] = choicesList.get(i);
+              }
+              break;
+            default:
+              throw new JsonParseException(String.format(UNEXPECTED_NAME, name));
           }
         }
-        // System.out.printf("[%s] checked %12d; seen 0x%s; stack {%s}\n", LocalDateTime.now().toString(), checked, seenMask.toHexString(), strb.toString());
+        reader.endObject();
+        return node;
       }
+    }
+  }
 
-      if (sieve.isEmpty()) {
-        int numBits = mask.bitCount();
+  void printf(String format, Object... args) {
+    System.out.printf(format, args);
+  }
+  void println(String str) {
+    System.out.println(str);
+  }
 
-        Sudoku maskedGrid = grid.filter(mask);
+  public void search(Node rootNode) {
+    if (rootNode == null) rootNode = getRootNodeFromMask(null);
+    SudokuSieve sieve = group.getClone();
+    Sudoku solution = sieve.config();
+    // printf("Solution:\n%s\n", solution.toString());
+    // printf("Sieve:\n{items: %d}\n", sieve.size());
+    // Node root = new Node(null, baseMask, baseMask, rootItem);
+    printf(
+      "Search([%d] %s) { sieve: %d; totalSieveChks: %d; totalPuzzChks: %d }\n",
+      rootNode.mask.bitCount(),
+      solution.filterStr(rootNode.mask),
+      sieve.size(),
+      sieveChecks.get(),
+      puzzleChecks.get()
+    );
+
+    Node node = rootNode;
+    // long puzzles = 0L; // Number of puzzles found directly from running this search
+    long _totalSC = 0L;
+    long _totalPC = 0L;
+    long _sc = 0L;
+    long _pc = 0L;
+
+    while (node != null && active) {
+      SudokuMask mask = node.mask;
+
+      // boolean sieveSatisfied = sieve.doesMaskSatisfy(mask);
+      // boolean isPuzzle = sieveSatisfied && solution.filter(mask).solutionsFlag() == 1;
+
+      _sc++;
+      _totalSC++;
+      if (sieve.doesMaskSatisfy(mask)) {
+      // if (sieveSatisfied) {
+        Sudoku maskedGrid = solution.filter(mask);
         int flag = maskedGrid.solutionsFlag();
+        _pc++;
+        _totalPC++;
+
         if (flag == 1) {
-          // if (isDerivativeOfAnotherPuzzle(minPzzls)) {
-          //   System.out.printf(
-          //     "🐟 %d chkd : %d sieve : %d pzls [%d] %s\n",
-          //     checked,
-          //     sieveSize,
-          //     puzzles,
-          //     numBits,
-          //     maskedGrid.toString()
-          //   );
-          // } else {
-            // for (SudokuMask crunched : searchDown2(crunchySet)) {
-            //   puzzles++;
-            //   minPzzls.add(crunched);
-            //   System.out.printf(
-            //     "⭐️ %d chkd : %d sieve : %d pzls [%d] %s\n",
-            //     checked,
-            //     sieveSize,
-            //     puzzles,
-            //     crunched.bitCount(),
-            //     grid.filterStr(crunched)
-            //   );
-            // }
-            // for (SudokuMask crunched : searchDown2(crunchySet)) {
-              puzzles++;
-              // minPzzls.add(mask);
-
-
-              // System.out.printf(
-              //   "⭐️ %d chkd : %d sieve : %d pzls [%d] %s\n",
-              //   checked,
-              //   sieveSize,
-              //   puzzles,
-              //   numBits,
-              //   maskedGrid.toString()
-              // );
-
-              System.out.printf("%d [%d] %s\n", puzzles, numBits, maskedGrid.toString());
-
-            // }
-            // crunchySet.clear();
-          // }
+        // if (isPuzzle) {
+          // puzzles++;
+          // maxClues = mask.bitCount();
+          synchronized (this) {
+            maxClues = Math.min(maxClues, mask.bitCount());
+          }
+          sieveChecks.getAndAdd(_sc);
+          _sc = 0L;
+          puzzleChecks.getAndAdd(_pc);
+          _pc = 0L;
+          // System.out.printf("%d [%d] %s\n", puzzles, numBits, maskedGrid.toString());
+          if (!callback.test(this, maskedGrid)) {
+            active = false;
+            break;
+          }
         } else {
-          if (numBits < maxClues) {
-            // System.out.printf(
-            //   "✅ %d chkd : %d sieve : %d pzls [%d] %s\n",
-            //   checked,
-            //   sieveSize,
-            //   puzzles,
-            //   numBits,
-            //   maskedGrid.toString()
-            // );
+          int count = 0;
+          for (Sudoku _solution : maskedGrid.solutions()) {
+            if (sieve.add(solution.diffMask(_solution))) {
+              break;
+            }
+            if (++count >= 8) break;
+          }
 
-            final long _sieveSize = sieveSize;
-            maskedGrid.searchForSolutions(solution -> {
-              SudokuMask diff = grid.diffMask(solution);
-              if (sieve.add(diff)) {
-                itemsIndices.put(diff, ArraysUtil.shuffle(diff.toIndices()));
-                // System.out.printf("[%d] + %s\n", _sieveSize + 1, grid.filterStr(diff));
-                // sieveSize++;
-                return false;
-              }
-              return true;
-            });
-            sieveSize += sieve.size();
-            if (sieve.size() == 0) {
-              System.out.println("🚨 ?? no new sieve item found");
-            } else {
+          if (mask.bitCount() < maxClues) {
+            Node extended = node.next(sieve);
+            if (extended != null) {
+              node = extended;
               continue;
             }
-            // Since a new sieve item was added, check from top of loop again now that sieve is not empty.
           }
         }
-
-        top.putItemsBack();
-        top.releaseDead();
-        depth--;
-
-        while (depth > 0 && choices[depth - 1].next() == -1) {
-          choices[depth - 1].releaseDead();
-          depth--;
-        }
-
-        continue;
-      }
-
-      // ELSE: sieve NOT empty
-      if (depth < maxClues) {
-        // choices[depth].setChoices(sieve.first().toIndices());
-        choices[depth].setChoices(itemsIndices.get(sieve.first()));
-        depth++;
       } else {
-        while (depth > 0 && choices[depth - 1].next() == -1) {
-          choices[depth - 1].releaseDead();
-          depth--;
-        }
-      }
-    }
-  }
-
-  /**
-   * [EXPERIMENTAL] Performs a search for all masks, with up to maxBits, that satisfy the sieve.
-   * @param maxBits Maximum number of bits a resulting mask may have.
-   */
-  public void searchAllSatifyingMasks(int maxBits) {
-    this.maxClues = maxBits;
-    long sieveSize = sieve.size();
-
-    // This is functioning as the choice Stack.
-    // Choice instances are created once (here).
-    // When a cell is chosen, all remaining overlapping sieve items are taken from the sieve
-    //    and held with the choice.
-    // Then when a cell is removed as a choice, the items are put back into the sieve.
-    Choice[] choices = new Choice[maxClues];
-    for (int i = 0; i < maxClues; i++) choices[i] = new Choice();
-    choices[0].setChoices(itemsIndices.get(sieve.first()));
-    int depth = 1;
-
-    long checked = 0L;
-    long checkedSinceLastPrint = 0L;
-    final long checkedToPrint = 1_000_000L;
-    long satisfied = 0L; // Number of satisying masks found
-
-    StringBuilder strb = new StringBuilder();
-    String lineSep = System.lineSeparator();
-    int bufSize = 0;
-    int bufMaxSize = 1024;
-
-    while (depth > 0) {
-      checked++;
-      checkedSinceLastPrint++;
-      Choice top = choices[depth - 1];
-
-      // Print progress if it's been a while.
-      // if (checkedSinceLastPrint > checkedToPrint) {
-      //   checkedSinceLastPrint -= checkedToPrint;
-      //   StringBuilder strb2 = new StringBuilder();
-      //   for (Choice c : choices) {
-      //     if (c.current() >= 0) {
-      //       c.addToString(strb2);
-      //       strb2.append(' ');
-      //     }
-      //   }
-      //   System.out.printf(
-      //     "[%s] checked %12d; found %d; seen 0x%s; stack {%s}\n",
-      //     LocalDateTime.now().toString(),
-      //     checked, satisfied,
-      //     seenMask.toHexString(), strb2.toString()
-      //   );
-      // }
-
-      if (sieve.isEmpty()) {
-        // int numBits = mask.bitCount();
-
-        satisfied++;
-        bufSize++;
-
-        // System.out.printf(
-        //   "%d chkd; [%d] {%d} %s\n",
-        //   checked, satisfied, numBits,
-        //   mask.toStringDots()
-        // );
-        // System.out.println(mask.toStringDots());
-        strb.append(mask.toStringDots());
-        strb.append(lineSep);
-
-        if (bufSize == bufMaxSize) {
-          System.out.print(strb.toString());
-          bufSize = 0;
-          strb.delete(0, strb.length());
-        }
-
-        // Rewind stack by 1 node
-        top.putItemsBack();
-        top.releaseDead();
-        depth--;
-
-        // May need to rewind more if previous nodes have no more choices available
-        while (depth > 0 && choices[depth - 1].next() == -1) {
-          choices[depth - 1].releaseDead();
-          depth--;
-        }
-
-        continue;
-      }
-
-      // ELSE: (sieve NOT empty)
-      if (depth < maxClues) {
-        // choices[depth].setChoices(sieve.first().toIndices());
-        choices[depth].setChoices(itemsIndices.get(sieve.first()));
-        depth++;
-      } else {
-        while (depth > 0 && choices[depth - 1].next() == -1) {
-          choices[depth - 1].releaseDead();
-          depth--;
-        }
-      }
-    }
-
-    if (strb.length() > 0) {
-      System.out.print(strb.toString());
-    }
-  }
-
-  /**
-   * [EXPERIMENTAL] Performs a search for puzzles with a minimum amount of clues.
-   * Each time the search finds a puzzle with a smaller number of clues, the search
-   * narrows down to only puzzles with that number of clues or fewer.
-   *
-   * The search is still in development. It should work correctly, but take a very long
-   * time to complete (WEEK+). There are still optimizations to make.
-   */
-  public void minsearch() {
-    this.maxClues = SPACES;
-    long sieveSize = sieve.size();
-
-    // This is functioning as the choice Stack.
-    // Choice instances are created once (here).
-    // When a cell is chosen, all remaining overlapping sieve items are taken from the sieve
-    //    and held with the choice.
-    // Then when a cell is removed as a choice, the items are put back into the sieve.
-    Choice[] choices = new Choice[maxClues];
-    for (int i = 0; i < maxClues; i++) choices[i] = new Choice();
-    choices[0].setChoices(itemsIndices.get(sieve.first()));
-    int depth = 1;
-
-    long checked = 0L;
-    long checkedSinceLastPrint = 0L;
-    final long checkedToPrint = 10_000_000L;
-
-    long satisfied = 0L; // Number of masks found that satisfied the sieve
-    long puzzles = 0L; // Number of puzzles found directly from running this search
-
-    // HashSet<SudokuMask> searchDownResults = new HashSet<>();
-    // HashSet<String> searchDownSeen = new HashSet<>();
-    // HashSet<SudokuMask> results = new HashSet<>();
-
-    Set<SudokuMask> minPzzls = new HashSet<>();
-    Set<SudokuMask> crunchySet = new HashSet<>();
-
-    while (depth > 0) {
-      checked++;
-      checkedSinceLastPrint++;
-      Choice top = choices[depth - 1];
-
-      // Print progress if it's been a while.
-      if (checkedSinceLastPrint > checkedToPrint) {
-        checkedSinceLastPrint -= checkedToPrint;
-        StringBuilder strb = new StringBuilder();
-        for (Choice c : choices) {
-          if (c.current() >= 0) {
-            c.addToString(strb);
-            strb.append(' ');
-          }
-        }
-        System.out.printf("[%s] checked %12d; seen 0x%s; stack {%s}\n", LocalDateTime.now().toString(), checked, seenMask.toBigInt().toString(16), strb.toString());
-      }
-      // String maskStr = grid.filterStr(mask);
-      // System.out.printf("[%2d] %s%s\n", sieve.size(), " ".repeat(choiceStack.size()), maskStr);
-      // System.out.printf("   [%4d] {%12d} >%s%s\n", sieve.size(), checked, " ".repeat(depth), grid.filterStr(mask));
-
-      if (sieve.isEmpty()) {
-        // String maskStr = grid.filterStr(mask);
-        // System.out.println(maskStr);
-        satisfied++;
-        // System.out.printf("✅ [%4d] {%12d} >%s%s\n", sieve.size(), c, " ".repeat(depth), maskStr);
-        // if (!seen.contains(maskStr)) {
-        //   seen.add(maskStr);
-
-        // searchDownResults.clear();
-        // searchDownResults.add(new SudokuMask(mask));
-        // searchDownSeen.clear();
-        // searchDown(searchDownResults, searchDownSeen);
-
-        int numBits = mask.bitCount();
-
-        // for (SudokuMask _mask : searchDownResults) {
-          int flag = grid.filter(mask).solutionsFlag();
-          if (flag == 1) {
-            if (isDerivativeOfAnotherPuzzle(minPzzls)) {
-              System.out.printf(
-                "🐟 %d chkd : %d sieve : %d pzls [%d] %s\n",
-                checked,
-                sieveSize,
-                puzzles,
-                numBits,
-                grid.filterStr(mask)
+        if (mask.bitCount() < maxClues) {
+          Node next = node.next(sieve);
+          if (next != null) {
+            if (
+              mask.bitCount() < breakoutThreshold
+              && nodes.size() < queueMaxTarget
+            ) {
+              next.prev = null;
+              nodes.offer(next);
+              printf("🔸 qSize: %d; [%d] %s\n",
+                nodes.size(),
+                mask.bitCount(),
+                solution.filterStr(next.mask)
               );
             } else {
-              for (SudokuMask crunched : searchDown2(crunchySet)) {
-                puzzles++;
-                minPzzls.add(crunched);
-                numBits = crunched.bitCount();
-                System.out.printf(
-                  "⭐️ %d chkd : %d sieve : %d pzls [%d] %s\n",
-                  checked,
-                  sieveSize,
-                  puzzles,
-                  crunched.bitCount(),
-                  grid.filterStr(crunched)
-                );
-
-                int newVal = Math.min(numBits, maxClues);
-                if (newVal < maxClues) {
-                  // maxClues.setVal(newVal);
-                  maxClues = newVal;
-                }
-                // maxClues = Math.min(numBits, maxClues);
-              }
-              crunchySet.clear();
-            }
-
-          } else {
-            if (numBits < maxClues) {
-              System.out.printf(
-                "✅ %d chkd : %d sieve : %d pzls [%d] %s\n",
-                checked,
-                sieveSize,
-                puzzles,
-                numBits,
-                grid.filterStr(mask)
-              );
-
-              final long _sieveSize = sieveSize;
-              grid.filter(mask).searchForSolutions(solution -> {
-                SudokuMask diff = grid.diffMask(solution);
-                if (sieve.add(diff)) {
-                  itemsIndices.put(diff, ArraysUtil.shuffle(diff.toIndices()));
-                  System.out.printf("[%d] + %s\n", _sieveSize + 1, grid.filterStr(diff));
-                  // sieveSize++;
-                  return false;
-                }
-                return true;
-              });
-              sieveSize += sieve.size();
-              if (sieve.size() == 0) {
-                System.out.println("🚨 ?? no new sieve item found");
-              }
-              // Since a new sieve item was added, check from top of loop again now that sieve is not empty.
+              node = next;
               continue;
             }
-
-            // int n = maxClues;
-
-            // System.out.printf("   [%4d] {%12d} >%s\n", numBits, checked, maskStr);
-            // System.out.printf("   (%6d) {%d} [%d] {%8d} %s\n", puzzles, satisfied, numBits, dupes, grid.filterStr(_mask).toString());
           }
-          // maxClues = Math.min(numBits, maxClues);
-        // }
-
-        top.putItemsBack();
-        top.releaseDead();
-        depth--;
-
-        while (depth > 0 && choices[depth - 1].next() == -1) {
-          choices[depth - 1].releaseDead();
-          depth--;
         }
-
-        continue;
       }
 
-      // ELSE: sieve NOT empty
-      if (depth < maxClues) {
-        // choices[depth].setChoices(sieve.first().toIndices());
-        choices[depth].setChoices(itemsIndices.get(sieve.first()));
-        depth++;
-      } else {
-        while (depth > 0 && choices[depth - 1].next() == -1) {
-          choices[depth - 1].releaseDead();
-          depth--;
+      while (node != null && !node.rotate()) {
+        node = node.prev;
+      }
+    }
+
+    if (node != null) {
+      nodes.offer(node);
+    }
+    sieveChecks.getAndAdd(_sc);
+    puzzleChecks.getAndAdd(_pc);
+    printf("Search finished; added sieveChecks: %d; puzzleChecks: %d\n", _totalSC, _totalPC);
+  }
+
+  public void searchAsync(
+    Node rootNode,
+    int numThreads,
+    int queueMaxTarget,
+    int breakoutThreshold
+  ) {
+    println("Async Search Initializing...");
+    Node root = (rootNode == null) ? getRootNodeFromMask(null) : rootNode;
+    if (root == null) {
+      throw new IllegalStateException("Could not create root node for search");
+    }
+    this.breakoutThreshold = breakoutThreshold;
+    this.queueMaxTarget = queueMaxTarget;
+    if (!nodes.offer(root)) {
+      throw new IllegalStateException("Could not queue root node for search");
+    }
+    this.active = true;
+    SudokuSieve sieve = group.getClone();
+    Sudoku solution = sieve.config();
+    printf("Solution:\n%s\n", solution.toString());
+    printf("Sieve:\n{items: %d}\n", sieve.size());
+
+    initPool(numThreads);
+  }
+
+  public void continueSearchAsync(
+    int numThreads,
+    int queueMaxTarget,
+    int breakoutThreshold
+  ) {
+    println("Async Search Initializing...");
+    if (nodes.isEmpty()) {
+      println("🚨 Could not continue async search. Search queue is empty.");
+      return;
+    }
+    this.breakoutThreshold = breakoutThreshold;
+    this.queueMaxTarget = queueMaxTarget;
+    this.active = true;
+    SudokuSieve sieve = group.getClone();
+    Sudoku solution = sieve.config();
+    printf("Solution: %s\n", solution.toString());
+    printf("Sieve: {items: %d}\n", sieve.size());
+    printf("{ #nodes: %d; sieveChecks: %d; puzzleChecks: %d; maxClues: %d }\n",
+      nodes.size(),
+      sieveChecks.get(),
+      puzzleChecks.get(),
+      maxClues
+    );
+    initPool(numThreads);
+  }
+
+  SieveGroup group;
+  int maxClues;
+  AtomicLong sieveChecks;
+  AtomicLong puzzleChecks;
+  BlockingQueue<Node> nodes;
+  volatile boolean active;
+  private BiPredicate<SieveSearcher,Sudoku> callback;
+  int breakoutThreshold = 12;
+  int queueMaxTarget = 64;
+  ThreadPoolExecutor pool;
+
+  SieveSearcher(
+    SudokuSieve sieve,
+    int maxClues,
+    BiPredicate<SieveSearcher,Sudoku> callback
+  ) {
+    this.group = new SieveGroup(sieve);
+    this.maxClues = maxClues;
+    this.sieveChecks = new AtomicLong();
+    this.puzzleChecks = new AtomicLong();
+    this.nodes = new LinkedBlockingQueue<>();
+    this.active = true;
+    this.callback = callback;
+  }
+
+  public void setCallback(BiPredicate<SieveSearcher,Sudoku> callback) {
+    this.callback = callback;
+  }
+
+  public SudokuSieve getSieve() {
+    return group.master;
+  }
+
+  private static class SieveGroup {
+    SudokuSieve master;
+
+    SieveGroup(SudokuSieve master) {
+      this.master = master;
+    }
+
+    SudokuSieve getClone() {
+      return new SudokuSieve(master) {
+        @Override
+        public synchronized boolean add(SudokuMask item) {
+          boolean result = super.add(item);
+          if (result) master.rawAdd(item);
+          return result;
         }
+      };
+    }
+  }
+
+  private void initPool(int numThreads) {
+    if (pool == null) {
+      this.pool = new ThreadPoolExecutor(
+        numThreads, numThreads,
+        5L, TimeUnit.MINUTES,
+        new ArrayBlockingQueue<>(numThreads * 4)
+      );
+      pool.prestartAllCoreThreads();
+    }
+    for (int n = 0; n < numThreads; n++) {
+      executeWithErrorContext("Search worker", this::runWorker);
+    }
+  }
+
+  private void runWorker() {
+    while (active) {
+      Node node;
+      try {
+        node = nodes.poll(100L, TimeUnit.MILLISECONDS);
+      } catch (InterruptedException e) {
+        Thread.currentThread().interrupt();
+        return;
+      }
+      if (node != null) {
+        search(node);
       }
     }
   }
 
-  boolean isDerivativeOfAnotherPuzzle(Set<SudokuMask> pzzlMaskSet) {
-    for (SudokuMask pMask : pzzlMaskSet) {
-      if (mask.hasBitsSet(pMask)) {
-        // System.out.printf("\n   MASK  > %s\nDERIV OF > %s\n\n", mask.toStringDots(), pMask.toStringDots());
-        return true;
+  private void executeWithErrorContext(String taskDescription, Runnable task) {
+    pool.execute(() -> {
+      try {
+        task.run();
+      } catch (RuntimeException e) {
+        System.err.printf("%s failed: %s%n", taskDescription, e);
+        throw e;
       }
+    });
+  }
+
+  public synchronized void pause() {
+    this.active = false;
+  }
+
+  public void resume() {
+
+  }
+
+  public boolean waitForPoolToDrain() {
+    if (pool == null) return true;
+    try {
+      pool.awaitTermination(1L, TimeUnit.HOURS);
+      return true;
+    } catch (InterruptedException e) {
+      e.printStackTrace();
     }
     return false;
   }
 
-  Set<SudokuMask> searchDown2(Set<SudokuMask> results) {
-    SudokuMask root = new SudokuMask(mask);
-    Queue<SudokuMask> q = new LinkedList<>();
-    q.offer(root);
-    HashSet<SudokuMask> seen = new HashSet<>();
-    seen.add(root);
-    HashSet<SudokuMask> temp = new HashSet<>();
-    while (!q.isEmpty()) {
-      SudokuMask m = q.poll();
-
-      temp.clear();
-      for (int i = 0; i < 81; i++) {
-        if (m.testBit(i)) {
-          SudokuMask lower = new SudokuMask(m).unsetBit(i);
-          int lowerFlag = grid.filter(lower).solutionsFlag();
-          if (lowerFlag == 1) {
-            temp.add(lower);
-          }
-        }
-      }
-      if (temp.isEmpty()) {
-        results.add(m);
-      } else {
-        for (SudokuMask lower : temp) {
-          if (!seen.contains(lower)) {
-            q.offer(lower);
-            seen.add(lower);
-          }
-        }
-      }
-    }
-    if (results.isEmpty()) {
-      System.out.println("-- 🚨 searchDown2 ERROR: RESULTS EMPTY 🚨 --");
-    }
-    return results;
+  /**
+   * Shuts down the Searcher's thread pool, blocking for up to 1 hour while
+   * the threads finish their work.
+   * @return True if the shutdown was graceful; otherwise false (thread interruption).
+   */
+  public boolean shutdown() {
+    pause();
+    pool.shutdown();
+    return waitForPoolToDrain();
   }
 
-  void searchDown(Set<SudokuMask> resultSet, Set<SudokuMask> searchDownSeen) {
-    for (int i = 0; i < 81; i++) {
-      if (mask.testBit(i)) {
-        mask.unsetBit(i);
+  /**
+   * Creates a Node to be used as the root of the search function,
+   * @param mask
+   * @return
+   */
+  public Node getRootNodeFromMask(SudokuMask mask) {
+    SudokuSieve sieve = group.getClone();
+    if (mask == null) mask = new SudokuMask();
 
-        if (!searchDownSeen.contains(mask)) {
-          searchDownSeen.add(new SudokuMask(mask));
-          if (SudokuSieve.maskSatisfiesSieve(origSieveItems, mask)) {
-            resultSet.add(new SudokuMask(mask));
-            searchDown(resultSet, searchDownSeen);
-          }
-        }
+    // First check that mask isn't a valid puzzle.
+    Sudoku p = sieve.config().filter(mask);
+    if (p.solutionsFlag() == 1) {
+      System.out.println("🚨 Cannot create search root node because given mask is a valid puzzle!");
+      return null;
+    }
 
-        mask.setBit(i);
+    SudokuMask rootItem = sieve.firstNotOverlapping(mask);
+    int seedLevel = 2;
+    while ((sieve.isEmpty() || rootItem == null)) {
+      if (sieve.isEmpty()) {
+        System.out.println("⚠️ Sieve source is empty!");
+      } else {
+        System.out.printf("⚠️ All sieve items overlap given mask {items: %d} !\n", sieve.size());
       }
+
+      if (seedLevel >= 5) {
+        System.out.println("🚨 Sieve cannot be seeded further.");
+        return null;
+      }
+
+      System.out.printf("Seeding sieve, level %d... ", seedLevel);
+      sieve.seed(seedLevel, Runtime.getRuntime().availableProcessors());
+      System.out.printf("Done {items: %d}.\n", sieve.size());
+      seedLevel++;
+      rootItem = sieve.firstNotOverlapping(mask);
+    }
+
+    return new Node(null, mask, mask, rootItem);
+  }
+
+  public static class SieveSearcherTypeAdapter extends TypeAdapter<SieveSearcher> {
+    /** Error message displayed when encountering unexpected json.*/
+    static final String UNEXPECTED_NAME = "Unexpected name in Node json: %s";
+
+    @Override
+    public void write(JsonWriter writer, SieveSearcher searcher) throws IOException {
+      SudokuSieveJsonAdapter sieveAdapter = new SudokuSieveJsonAdapter();
+      NodeJsonAdapter nodeJsonAdapter = new NodeJsonAdapter();
+
+      writer.beginObject();
+      writer.name("sieve");
+      sieveAdapter.write(writer, searcher.group.master);
+      writer.name("maxClues").value(searcher.maxClues);
+      writer.name("sieveChecks").value(searcher.sieveChecks);
+      writer.name("puzzleChecks").value(searcher.puzzleChecks);
+      writer.name("nodes");
+      writer.beginArray();
+      ArrayList<Node> _nodes = new ArrayList<>(searcher.nodes);
+      _nodes.sort((n1, n2) -> {
+        return Integer.compare(n2.mask.bitCount(), n1.mask.bitCount());
+      });
+      for (Node n : _nodes) {
+        nodeJsonAdapter.write(writer, n);
+      }
+      writer.endArray();
+      writer.endObject();
+    }
+
+    @Override
+    public SieveSearcher read(JsonReader reader) throws IOException {
+      if (reader.peek() == JsonToken.NULL) {
+        reader.nextNull();
+        return null;
+      }
+
+      SudokuSieveJsonAdapter sieveAdapter = new SudokuSieveJsonAdapter();
+      NodeJsonAdapter nodeJsonAdapter = new NodeJsonAdapter();
+
+      SieveSearcher searcher = new SieveSearcher(null, 81, null);
+      reader.beginObject();
+      while (reader.hasNext()) {
+        String name = reader.nextName();
+        switch (name) {
+          case "sieve":
+            searcher.group.master = sieveAdapter.read(reader);
+            break;
+          case "maxClues":
+            searcher.maxClues = reader.nextInt();
+            break;
+          case "sieveChecks":
+            searcher.sieveChecks.set(reader.nextLong());
+            break;
+          case "puzzleChecks":
+            searcher.puzzleChecks.set(reader.nextLong());
+            break;
+          case "nodes":
+            reader.beginArray();
+            while (reader.hasNext()) {
+              searcher.nodes.offer(nodeJsonAdapter.read(reader));
+            }
+            reader.endArray();
+            break;
+          default:
+            throw new JsonParseException(String.format(UNEXPECTED_NAME, name));
+        }
+      }
+      reader.endObject();
+      return searcher;
     }
   }
 }
