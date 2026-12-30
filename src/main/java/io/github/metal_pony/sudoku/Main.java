@@ -34,7 +34,7 @@ public class Main {
 
   /**
    * Builds a Gson instance with TypeAdapters for handling Sudoku,
-   * SudokuMask, SudokuSieve, SieveSearcher de/serialization.
+   * Mask, Sieve, SieveSearcher de/serialization.
    * @return A new Gson instance.
    */
   public static Gson buildGsonForSudoku() {
@@ -220,7 +220,7 @@ public class Main {
     //   throw new IllegalArgumentException("clues out of range");
     // }
 
-    // Generate a random palindrome SudokuMask that satisfies the prime sieve.
+    // Generate a random palindrome Mask that satisfies the prime sieve.
 
     long paliGenTimeStart = System.currentTimeMillis();
     Mask paliMask = new Mask();

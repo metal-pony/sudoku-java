@@ -297,13 +297,13 @@ public class TestMask {
         assertEquals(originalMaskBitCount, mask.bitCount());
         assertEquals(originalMask, result.toString());
 
-        // mask.add(new SudokuMask()) returns itself, nothing should change
+        // mask.add(new Mask()) returns itself, nothing should change
         result = mask.add(new Mask());
         assertTrue(mask == result);
         assertEquals(originalMaskBitCount, mask.bitCount());
         assertEquals(originalMask, result.toString());
 
-        // mask.add(SudokuMask.full()) returns itself, all bits are set
+        // mask.add(Mask.full()) returns itself, all bits are set
         result = mask.add(Mask.full());
         assertTrue(mask == result);
         assertEquals(81, mask.bitCount());

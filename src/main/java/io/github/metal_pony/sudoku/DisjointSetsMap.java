@@ -73,7 +73,7 @@ public class DisjointSetsMap extends SetArray<Mask> {
 
     /**
      * Adds all items in this set that overlap with the given mask to the given setmap.
-     * @param mask SudokuMask to check items against for overlap.
+     * @param mask Mask to check items against for overlap.
      * @param other Another DisjointSetsMap to add overlapping items into.
      */
     public void splitOutOverlapping(Mask mask, DisjointSetsMap other) {
@@ -92,7 +92,7 @@ public class DisjointSetsMap extends SetArray<Mask> {
 
     /**
      * Builds the disjoint sets from the given sieve.
-     * @param sieve SudokuSieve used to initialize this setsmap.
+     * @param sieve Sieve used to initialize this setsmap.
      */
     public void build(Sieve sieve) {
         Set<Mask> items = sieve.items();

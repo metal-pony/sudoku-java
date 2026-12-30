@@ -629,7 +629,7 @@ public class Sudoku {
      * Searches for puzzles with the given mask. When a valid sudoku is found,
      * invokes the given callback function. The callback function should return
      * true to continue searching, false otherwise.
-     * @param mask SudokuMask that indicates the cells to use in the puzzle.
+     * @param mask Mask that indicates the cells to use in the puzzle.
      * @param puzzleCallback Function that is called with each valid puzzle found.
      */
     public static void searchForPuzzles(Mask mask, Function<Sudoku,Boolean>puzzleCallback) {
@@ -1349,7 +1349,7 @@ public class Sudoku {
     /**
      * Generates a puzzle within the given parameters, using this instance as the solution grid.
      * @param clues Desired number of clues on the generated puzzle.
-     * @param sieve A list of SudokuMask to use as a sieve of unavoidable sets.
+     * @param sieve A list of Mask to use as a sieve of unavoidable sets.
      * @param difficulty 0: ignore, 1: easy, 2: medium, 3: hard.
      * @param timeoutMs Amount of system time(ms) to spend generating. 0 for no limit.
      * @return A new Sudoku puzzle instance. May return null if timeoutMs is exceeded or
@@ -1369,7 +1369,7 @@ public class Sudoku {
      * If numClues is less than the minimum 17, returns null.
      * @param grid (Optional) The solution. If provided, must be full and valid.
      * @param clues Desired number of clues on the generated puzzle.
-     * @param sieve A list of SudokuMask to use as a sieve of unavoidable sets.
+     * @param sieve A list of Mask to use as a sieve of unavoidable sets.
      * @param difficulty 0: ignore, 1: easy, 2: medium, 3: hard.
      * @param timeoutMs Amount of system time(ms) to spend generating. 0 for no limit.
      * @return A new Sudoku puzzle instance; or null if the time limit is exceeded.
@@ -1404,7 +1404,7 @@ public class Sudoku {
         ThreadLocalRandom rand = ThreadLocalRandom.current();
         long start = System.currentTimeMillis();
         // const FULLMASK = (1n << BigInt(SPACES)) - 1n;
-        // SudokuMask FULLMASK = SudokuMask.full();
+        // Mask FULLMASK = Mask.full();
         int maskFails = 0;
         int puzzleCheckFails = 0;
         int putBacks = 0;
@@ -1959,8 +1959,8 @@ public class Sudoku {
     }
 
     /**
-     * Builds a new SudokuMask where bits are set for each digit on this sudoku.
-     * @return A new SudokuMask.
+     * Builds a new Mask where bits are set for each digit on this sudoku.
+     * @return A new Mask.
      */
     public Mask getMask() {
         if (isFull()) return Mask.full();
@@ -1975,10 +1975,10 @@ public class Sudoku {
     }
 
     /**
-     * Creates a SudokuMask with bits set for each digit included in the given
+     * Creates a Mask with bits set for each digit included in the given
      * <code>encoded</code> value.
      * @param encoded 9-bit encoded value representing multiple digits.
-     * @return A new SudokuMask with bits set for select digits on the board.
+     * @return A new Mask with bits set for select digits on the board.
      */
     public Mask maskForDigits(int encoded) {
         Mask result = new Mask();
@@ -1997,7 +1997,7 @@ public class Sudoku {
      * <br><br>Example, <code>c:b:8:8:5:c::1a</code> (Whereas uncompressed would read <code>c::b::8::8::5::c::::1a</code>).
      * <br><br>Otherwise, <code>level</code> has no other effect.
      * @param level When <code>2</code>, indicates the hash should be compressed.
-     * @param sieve A populated SudokuSieve.
+     * @param sieve A populated Sieve.
      * @return A hash string.
      */
     private static String fpFromSieve(int level, Sieve sieve) {
@@ -2441,7 +2441,7 @@ public class Sudoku {
     /**
      * Gets a mask indicating differences between this sudoku and the one given.
      * @param other Another sudoku.
-     * @return A new SudokuMask where bits set indicate a difference between boards.
+     * @return A new Mask where bits set indicate a difference between boards.
      */
     public Mask diffMask(Sudoku other) {
         Mask result = new Mask();
@@ -2537,7 +2537,7 @@ public class Sudoku {
      * or -1 if no empty cells exist.
      * Prioritizes empty cells with the fewest number of candidates. If multiple cells
      * have the fewest number of candidates, chooses one of them at random.
-     * @param mask SudokuMask providing the cells available to be picked,
+     * @param mask Mask providing the cells available to be picked,
      * as indicated by the bits set.
      * @return Index of an empty cell, or -1 if no empty cells exist.
      */

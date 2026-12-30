@@ -11,10 +11,10 @@ import com.google.gson.stream.JsonToken;
 import com.google.gson.stream.JsonWriter;
 
 /**
- * SudokuSieveJsonAdapter is a JSON TypeAdapter to be registered with Gson
- * for handling SudokuSieve objects.
+ * SieveJsonAdapter is a JSON TypeAdapter to be registered with Gson
+ * for handling Sieve objects.
  *
- * A SudokuSieve JSON object looks like the following:
+ * A Sieve JSON object looks like the following:
  * <code>
  * {
  *   "config": string,
@@ -32,7 +32,7 @@ public class SieveJsonAdapter extends TypeAdapter<Sieve> {
     static final String ITEM_NOT_ADDED = "Sieve item was not added: %s";
 
     /**
-     * Creates a new SudokuSieveJsonAdapter.
+     * Creates a new SieveJsonAdapter.
      */
     public SieveJsonAdapter() {
         super();

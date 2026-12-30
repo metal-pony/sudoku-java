@@ -99,8 +99,8 @@ public class Sieve {
     /**
      * Determines if the given mask `m` has at least one overlapping bit set with each
      * of the elements in the given items collection.
-     * @param items SudokuMasks to check the mask against.
-     * @param m SudokuMask to check satisfies the given items.
+     * @param items Masks to check the mask against.
+     * @param m Mask to check satisfies the given items.
      * @return True if `m` has bit(s) overlapping with each item.
      */
     public static boolean maskSatisfiesSieve(Collection<Mask> items, Mask m) {
@@ -145,8 +145,8 @@ public class Sieve {
     }
 
     /**
-     * Creates a new SudokuSieve that as a copy of the one given.
-     * @param other SudokuSieve to copy.
+     * Creates a new Sieve that as a copy of the one given.
+     * @param other Sieve to copy.
      */
     public Sieve(Sieve other) {
         this(other.config());
@@ -265,7 +265,7 @@ public class Sieve {
 
     /**
      * Finds the first sieve item that is not satisfied by the given mask.
-     * @param mask SudokuMask to compare against the sieve items.
+     * @param mask Mask to compare against the sieve items.
      * @return First Sieve item that contains no overlapping bits with mask.
      */
     public synchronized Mask firstNotOverlapping(Mask mask) {
@@ -281,7 +281,7 @@ public class Sieve {
 
     /**
      * Searches for and returns the first item in the sieve that satifies the given predicate.
-     * @param predicate Takes a SudokuMask and returns a boolean.
+     * @param predicate Takes a Mask and returns a boolean.
      * @return The found item; null if no items satisfy the predicate function.
      */
     public synchronized Mask find(Function<Mask,Boolean> predicate) {
@@ -355,7 +355,7 @@ public class Sieve {
     }
 
     /**
-     * Generates a List of SudokuMask. Each mask is a puzzle filter for a combination
+     * Generates a List of Mask. Each mask is a puzzle filter for a combination
      * of sudoku board areas (rows, columns, or regions). Level determines how
      * many areas are used to build the filter masks. For example, when
      * <code>level = 2</code>, the generated List will contain all combinations
@@ -364,7 +364,7 @@ public class Sieve {
      * Note: This does not mix area types together within the same masks.
      *
      * @param level (Bounds: [1, 8]) Number of areas in each generated mask.
-     * @return List of SudokuMask.
+     * @return List of Mask.
      */
     // TODO These can be precompiled on class load
     public List<Mask> areaCombos(int level) {
@@ -397,12 +397,12 @@ public class Sieve {
     }
 
     /**
-     * Generates a List of SudokuMask. Each mask is a filter for the Solution to remove
+     * Generates a List of Mask. Each mask is a filter for the Solution to remove
      * a combination of digits. Level determines how many digits are remove for each mask.
      * For example, when <code>level = 2</code>, the generated List will contain a mask
      * for filtering out each pair of digits.
      * @param level (Bounds: [1, 8]) Number of digits in each generated mask.
-     * @return List of SudokuMask.
+     * @return List of Mask.
      */
     public List<Mask> digitCombos(int level) {
         if (level < 1 || level > DIGITS - 1) throw new IllegalArgumentException("Invalid level");
@@ -437,7 +437,7 @@ public class Sieve {
     }
 
     /**
-     * Checks whether the given SudokuMask is an unavoidable set.
+     * Checks whether the given Mask is an unavoidable set.
      * Masks are Unavoidable Sets when the puzzle they create is (1) not reducible
      * by any Sudoku technique, and (2) each empty cell has at least 2 candidates
      * that when used, make the puzzle a valid sudoku.
@@ -456,7 +456,7 @@ public class Sieve {
     }
 
     /**
-     * Checks whether the given SudokuMask is derivative of an existing unavoidable set
+     * Checks whether the given Mask is derivative of an existing unavoidable set
      * already in this sieve.
      * @param mask Mask to check.
      * @return True if the mask is covered by an unavoidable set mask in this sieve; otherwise false.
@@ -498,7 +498,7 @@ public class Sieve {
      * duplicates and supersets (called derivatives) and then verifies
      * it as an unavoidable set.
      *
-     * @param item Unavoidable set as a SudokuMask.
+     * @param item Unavoidable set as a Mask.
      * @return True if the item was verified as a non-duplicate unavoidable set
      * and added to the sieve; otherwise false.
      */
@@ -573,7 +573,7 @@ public class Sieve {
     /**
      * Removes and returns all items that contain overlapping bits with the given mask.
      * Items removed are automatically deducted from the reduction matrix.
-     * @param mask SudokuMask compared against Items.
+     * @param mask Mask compared against Items.
      * @param removedList A list to add the removed items to.
      * @return The given list for convenience.
      */
@@ -595,7 +595,7 @@ public class Sieve {
 
     /**
      * Checks whether the given mask intersects with all sieve items.
-     * @param mask SudokuMask to check against the Items.
+     * @param mask Mask to check against the Items.
      * @return True if the mask contains at least one bit intersecting with each sieve item.
      */
     public synchronized boolean doesMaskSatisfy(Mask mask) {
