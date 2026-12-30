@@ -274,7 +274,7 @@ public class TestSudoku {
         @Test
         void generatePuzzle_whenSieveHasItems_butGridNull_throws() {
             assertThrows(IllegalArgumentException.class, () -> {
-                Sudoku.generatePuzzle(null, 27, new SudokuSieve(Sudoku.generateConfig()), 0, 0L);
+                Sudoku.generatePuzzle(null, 27, new Sieve(Sudoku.generateConfig()), 0, 0L);
             });
         }
 
@@ -347,7 +347,7 @@ public class TestSudoku {
 
     private final String configFixtureStr = "218574639573896124469123578721459386354681792986237415147962853695318247832745961";
     private Sudoku configFixture;
-    private SudokuSieve configFixtureSieve;
+    private Sieve configFixtureSieve;
 
     // NOTE: level 4 fingerprints currently take several seconds to generate,
     //  so they are disabled for CI checks.
@@ -409,7 +409,7 @@ public class TestSudoku {
     @BeforeEach
     void before() {
         configFixture = new Sudoku(configFixtureStr);
-        configFixtureSieve = new SudokuSieve(configFixture);
+        configFixtureSieve = new Sieve(configFixture);
         puzzleFixture = new Sudoku(puzzleFixtureStr);
         puzzleSolutions = copyPuzzleFixtureSolutions();
         Arrays.sort(puzzleSolutions);

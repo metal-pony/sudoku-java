@@ -39,7 +39,7 @@ public class Main {
    */
   public static Gson buildGsonForSudoku() {
     GsonBuilder gsonBuilder = new GsonBuilder();
-    gsonBuilder.registerTypeAdapter(SudokuSieve.class, new SudokuSieveJsonAdapter());
+    gsonBuilder.registerTypeAdapter(Sieve.class, new SudokuSieveJsonAdapter());
     gsonBuilder.setStrictness(Strictness.STRICT);
     gsonBuilder.setFormattingStyle(FormattingStyle.PRETTY);
     return gsonBuilder.create();

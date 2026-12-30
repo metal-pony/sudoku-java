@@ -94,7 +94,7 @@ public class DisjointSetsMap extends SetArray<Mask> {
      * Builds the disjoint sets from the given sieve.
      * @param sieve SudokuSieve used to initialize this setsmap.
      */
-    public void build(SudokuSieve sieve) {
+    public void build(Sieve sieve) {
         Set<Mask> items = sieve.items();
 
         Queue<DjNode> q = new LinkedList<>();

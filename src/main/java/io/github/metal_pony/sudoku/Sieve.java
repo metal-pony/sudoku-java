@@ -19,7 +19,7 @@ import static io.github.metal_pony.sudoku.Constants.*;
  * Can be useful in puzzle searching by providing a fail-fast
  * check against a given puzzle mask.
  */
-public class SudokuSieve {
+public class Sieve {
     /**
      * Gets a byte array representation of this sieve.
      * Organized as such:
@@ -60,7 +60,7 @@ public class SudokuSieve {
      * @param bytes Array containing data to populate the sieve.
      * @throws IllegalArgumentException If the given sudoku is not full and valid.
      */
-    public SudokuSieve(byte[] bytes) {
+    public Sieve(byte[] bytes) {
         if (bytes.length < 81) {
             throw new IllegalArgumentException("bytes too small");
         }
@@ -131,7 +131,7 @@ public class SudokuSieve {
      * @param config Full and valid sudoku.
      * @throws IllegalArgumentException If the given sudoku is not full and valid.
      */
-    public SudokuSieve(Sudoku config) {
+    public Sieve(Sudoku config) {
         if (!config.isSolved()) {
             throw new IllegalArgumentException("could not create sieve for malformed grid");
         }
@@ -148,7 +148,7 @@ public class SudokuSieve {
      * Creates a new SudokuSieve that as a copy of the one given.
      * @param other SudokuSieve to copy.
      */
-    public SudokuSieve(SudokuSieve other) {
+    public Sieve(Sieve other) {
         this(other.config());
         other.items().forEach(this::rawAdd);
     }

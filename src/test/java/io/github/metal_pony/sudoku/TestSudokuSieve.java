@@ -25,18 +25,18 @@ public class TestSudokuSieve {
     private static final String FIXTURES_RESOURCE_LVL3 = "/sieve-fixtures-lvl-3.json";
 
     // Reads the json test fixtures (array of SudokuSieve) from resources.
-    private static List<SudokuSieve> readTestFixtures(String resourcePath) {
+    private static List<Sieve> readTestFixtures(String resourcePath) {
         Gson gson = Main.buildGsonForSudoku();
         InputStream fixtureStream = TestSudokuSieve.class.getResourceAsStream(resourcePath);
         JsonReader reader = gson.newJsonReader(new InputStreamReader(fixtureStream));
-        SudokuSieve[] sieves = gson.fromJson(reader, SudokuSieve[].class);
+        Sieve[] sieves = gson.fromJson(reader, Sieve[].class);
         return Arrays.asList(sieves);
     }
 
     /** List of valid SudokuSieves, seeded with digitCombos(2).*/
-    private static List<SudokuSieve> fixtures2;
+    private static List<Sieve> fixtures2;
     /** List of valid SudokuSieves, seeded with digitCombos(3).*/
-    private static List<SudokuSieve> fixtures3;
+    private static List<Sieve> fixtures3;
 
     @BeforeAll
     static void beforeAll() {
@@ -50,9 +50,9 @@ public class TestSudokuSieve {
     }
 
     /** Returns a random sieve fixture (either 2 or 3).*/
-    static SudokuSieve getRandomFixture() {
+    static Sieve getRandomFixture() {
         ThreadLocalRandom rand = ThreadLocalRandom.current();
-        List<SudokuSieve> list = (rand.nextDouble() < 0.5) ? fixtures2 : fixtures3;
+        List<Sieve> list = (rand.nextDouble() < 0.5) ? fixtures2 : fixtures3;
         return ArraysUtil.chooseRandom(list);
     }
 
@@ -75,11 +75,11 @@ public class TestSudokuSieve {
     @Test
     void seed_resultsMatchFixture2() {
         for (int i = 0; i < fixtures2.size(); i++) {
-            SudokuSieve fixture = fixtures2.get(i);
+            Sieve fixture = fixtures2.get(i);
             Sudoku config = fixture.config();
             List<Mask> fixtureItems = fixture.items(new ArrayList<>());
 
-            SudokuSieve subject = new SudokuSieve(config);
+            Sieve subject = new Sieve(config);
             assertEquals(0, subject.size());
             subject.seed();
             List<Mask> subjectItems = subject.items(new ArrayList<>());
@@ -100,11 +100,11 @@ public class TestSudokuSieve {
     @Test
     void seed_resultsMatchFixture3() {
         for (int i = 0; i < fixtures3.size(); i++) {
-            SudokuSieve fixture = fixtures3.get(i);
+            Sieve fixture = fixtures3.get(i);
             Sudoku config = fixture.config();
             List<Mask> fixtureItems = fixture.items(new ArrayList<>());
 
-            SudokuSieve subject = new SudokuSieve(config);
+            Sieve subject = new Sieve(config);
             assertEquals(0, subject.size());
             subject.seed(3);
             List<Mask> subjectItems = subject.items(new ArrayList<>());
@@ -125,12 +125,12 @@ public class TestSudokuSieve {
     @Test
     void seedThreaded_resultsMatchFixture2() {
         for (int i = 0; i < fixtures2.size(); i++) {
-            SudokuSieve fixture = fixtures2.get(i);
+            Sieve fixture = fixtures2.get(i);
             Sudoku config = fixture.config();
             List<Mask> fixtureItems = fixture.items(new ArrayList<>());
 
             List.of(1, 2, 8, 16, 64).forEach(numThreads -> {
-                SudokuSieve subject = new SudokuSieve(config);
+                Sieve subject = new Sieve(config);
                 assertEquals(0, subject.size());
 
                 List<Runnable> seedWork = new ArrayList<>();
@@ -157,12 +157,12 @@ public class TestSudokuSieve {
     @Test
     void seedThreaded_resultsMatchFixture3() {
         for (int i = 0; i < fixtures3.size(); i++) {
-            SudokuSieve fixture = fixtures3.get(i);
+            Sieve fixture = fixtures3.get(i);
             Sudoku config = fixture.config();
             List<Mask> fixtureItems = fixture.items(new ArrayList<>());
 
             List.of(1, 2, 8, 16, 64).forEach(numThreads -> {
-                SudokuSieve subject = new SudokuSieve(config);
+                Sieve subject = new Sieve(config);
                 assertEquals(0, subject.size());
 
                 List<Runnable> seedWork = new ArrayList<>();
@@ -190,21 +190,21 @@ public class TestSudokuSieve {
     void copyConstructor() {
         // When input is null, throws NullPointer
         assertThrows(NullPointerException.class, () -> {
-            new SudokuSieve((SudokuSieve)null);
+            new Sieve((Sieve)null);
         });
 
         // Copy empty sieve
         Sudoku srcConfig = Sudoku.generateConfig();
-        SudokuSieve source = new SudokuSieve(srcConfig);
+        Sieve source = new Sieve(srcConfig);
 
-        SudokuSieve copy = new SudokuSieve(source);
+        Sieve copy = new Sieve(source);
         assertEquals(0, copy.size());
         assertNull(copy.first());
         assertEquals(0, copy.items().size());
 
         for (int i = 0; i < fixtures2.size(); i++) {
             source = fixtures2.get(i);
-            copy = new SudokuSieve(source);
+            copy = new Sieve(source);
             assertEquals(source.size(), copy.size());
             assertEquals(source.items(new ArrayList<>()), copy.items(new ArrayList<>()));
         }
@@ -213,10 +213,10 @@ public class TestSudokuSieve {
     @Test
     void testRemoveOverlapping_thenAddItemsBack() {
         ThreadLocalRandom rand = ThreadLocalRandom.current();
-        SudokuSieve fixture = fixtures2.get(rand.nextInt(fixtures2.size()));
+        Sieve fixture = fixtures2.get(rand.nextInt(fixtures2.size()));
 
         // Only modify subject; never fixture.
-        SudokuSieve subject = new SudokuSieve(fixture);
+        Sieve subject = new Sieve(fixture);
         assertEquals(fixture.items(), subject.items());
 
         for (int ci = 0; ci < SPACES; ci++) {
@@ -245,13 +245,13 @@ public class TestSudokuSieve {
 
     @Test
     void testIsDerivative() {
-        SudokuSieve subject = ArraysUtil.chooseRandom(fixtures3);
+        Sieve subject = ArraysUtil.chooseRandom(fixtures3);
         // Do NOT modify list or items directly because they are shared among the tests below.
         List<Mask> items = subject.items(new ArrayList<>());
 
         // Always true when mask is empty, even if the sieve is empty.
         assertTrue(subject.isDerivative(new Mask()));
-        SudokuSieve emptySieve = new SudokuSieve(Sudoku.generateConfig());
+        Sieve emptySieve = new Sieve(Sudoku.generateConfig());
         assertTrue(emptySieve.isDerivative(new Mask()));
 
         for (int i = 0; i < items.size(); i++) {
@@ -281,11 +281,11 @@ public class TestSudokuSieve {
 
     @Test
     void validate() {
-        List<SudokuSieve> allFixtures = new ArrayList<>();
+        List<Sieve> allFixtures = new ArrayList<>();
         allFixtures.addAll(fixtures2);
         allFixtures.addAll(fixtures3);
 
-        for (SudokuSieve subject : allFixtures) {
+        for (Sieve subject : allFixtures) {
             // Do NOT modify list or items directly because they are shared among the tests below.
             List<Mask> items = subject.items(new ArrayList<>());
 
@@ -321,7 +321,7 @@ public class TestSudokuSieve {
         }
 
         // This combinatorial check was separated to conserve test runtime.
-        SudokuSieve subject = fixtures2.getFirst();
+        Sieve subject = fixtures2.getFirst();
         List<Mask> items = subject.items(new ArrayList<>());
         for (int i = 0; i < items.size(); i++) {
             // Do NOT modify this item.
@@ -336,12 +336,12 @@ public class TestSudokuSieve {
 
     @Test
     void byte_serialization() {
-        List<SudokuSieve> allFixtures = new ArrayList<>();
+        List<Sieve> allFixtures = new ArrayList<>();
         allFixtures.addAll(fixtures2);
         allFixtures.addAll(fixtures3);
 
-        for (SudokuSieve subject : allFixtures) {
-            SudokuSieve deserialized = new SudokuSieve(subject.toByteArray());
+        for (Sieve subject : allFixtures) {
+            Sieve deserialized = new Sieve(subject.toByteArray());
             assertEquals(subject.size(), deserialized.size());
             assertEquals(subject.config().toString(), deserialized.config().toString());
 

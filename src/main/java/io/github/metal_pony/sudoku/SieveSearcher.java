@@ -59,7 +59,7 @@ public class SieveSearcher {
       return true;
     }
     // Creates a new Node with choices extended from this one.
-    Node next(SudokuSieve sieve) {
+    Node next(Sieve sieve) {
       if (index < 0) return null;
       Mask item = sieve.firstNotOverlapping(mask);
       if (item == null) return null;
@@ -155,7 +155,7 @@ public class SieveSearcher {
 
   public void search(Node rootNode) {
     if (rootNode == null) rootNode = getRootNodeFromMask(null);
-    SudokuSieve sieve = group.getClone();
+    Sieve sieve = group.getClone();
     Sudoku solution = sieve.config();
     // printf("Solution:\n%s\n", solution.toString());
     // printf("Sieve:\n{items: %d}\n", sieve.size());
@@ -277,7 +277,7 @@ public class SieveSearcher {
       throw new IllegalStateException("Could not queue root node for search");
     }
     this.active = true;
-    SudokuSieve sieve = group.getClone();
+    Sieve sieve = group.getClone();
     Sudoku solution = sieve.config();
     printf("Solution:\n%s\n", solution.toString());
     printf("Sieve:\n{items: %d}\n", sieve.size());
@@ -298,7 +298,7 @@ public class SieveSearcher {
     this.breakoutThreshold = breakoutThreshold;
     this.queueMaxTarget = queueMaxTarget;
     this.active = true;
-    SudokuSieve sieve = group.getClone();
+    Sieve sieve = group.getClone();
     Sudoku solution = sieve.config();
     printf("Solution: %s\n", solution.toString());
     printf("Sieve: {items: %d}\n", sieve.size());
@@ -323,7 +323,7 @@ public class SieveSearcher {
   ThreadPoolExecutor pool;
 
   SieveSearcher(
-    SudokuSieve sieve,
+    Sieve sieve,
     int maxClues,
     BiPredicate<SieveSearcher,Sudoku> callback
   ) {
@@ -340,19 +340,19 @@ public class SieveSearcher {
     this.callback = callback;
   }
 
-  public SudokuSieve getSieve() {
+  public Sieve getSieve() {
     return group.master;
   }
 
   private static class SieveGroup {
-    SudokuSieve master;
+    Sieve master;
 
-    SieveGroup(SudokuSieve master) {
+    SieveGroup(Sieve master) {
       this.master = master;
     }
 
-    SudokuSieve getClone() {
-      return new SudokuSieve(master) {
+    Sieve getClone() {
+      return new Sieve(master) {
         @Override
         public synchronized boolean add(Mask item) {
           boolean result = super.add(item);
@@ -439,7 +439,7 @@ public class SieveSearcher {
    * @return
    */
   public Node getRootNodeFromMask(Mask mask) {
-    SudokuSieve sieve = group.getClone();
+    Sieve sieve = group.getClone();
     if (mask == null) mask = new Mask();
 
     // First check that mask isn't a valid puzzle.

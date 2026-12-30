@@ -1280,14 +1280,14 @@ public class Sudoku {
      * @param sieve Solution's sieve. Generated and seeded with dc2 if null.
      * @return A new Sudoku puzzle.
      */
-    public static Sudoku generatePalindromePuzzle(int numClues, Sudoku solution, SudokuSieve sieve) {
+    public static Sudoku generatePalindromePuzzle(int numClues, Sudoku solution, Sieve sieve) {
         // TODO Should this throw an exception or return null?
         if (numClues < MIN_CLUES) {
             return null;
         }
 
         solution = (solution == null) ? Sudoku.generateConfig() : solution;
-        sieve = (sieve == null) ? new SudokuSieve(solution) : sieve;
+        sieve = (sieve == null) ? new Sieve(solution) : sieve;
         int initSieveSize = sieve.size();
 
         Sudoku puzzle = null;
@@ -1357,7 +1357,7 @@ public class Sudoku {
      */
     public Sudoku generatePuzzle(
         int clues,
-        SudokuSieve sieve,
+        Sieve sieve,
         int difficulty,
         long timeoutMs
     ) {
@@ -1381,7 +1381,7 @@ public class Sudoku {
     public static Sudoku generatePuzzle(
         Sudoku grid,
         int clues,
-        SudokuSieve sieve,
+        Sieve sieve,
         int difficulty,
         long timeoutMs
     ) {
@@ -1398,9 +1398,9 @@ public class Sudoku {
         if (difficulty < 0 || difficulty > 3)
             throw new IllegalArgumentException(String.format("Invalid difficulty (%d); expected 0 <= difficulty <= 4", difficulty));
         if (sieve == null)
-            sieve = new SudokuSieve(grid);
+            sieve = new Sieve(grid);
 
-        final SudokuSieve _sieve = sieve;
+        final Sieve _sieve = sieve;
         ThreadLocalRandom rand = ThreadLocalRandom.current();
         long start = System.currentTimeMillis();
         // const FULLMASK = (1n << BigInt(SPACES)) - 1n;
@@ -2000,7 +2000,7 @@ public class Sudoku {
      * @param sieve A populated SudokuSieve.
      * @return A hash string.
      */
-    private static String fpFromSieve(int level, SudokuSieve sieve) {
+    private static String fpFromSieve(int level, Sieve sieve) {
         // Track the maximum number of cells used by any unavoidable set
         // int minNumCells = SPACES;
         int maxNumCells = 0;
@@ -2043,7 +2043,7 @@ public class Sudoku {
      * @throws IllegalArgumentException if this grid is not solved.
      */
     private String dc(int level) {
-        SudokuSieve sieve = new SudokuSieve(this);
+        Sieve sieve = new Sieve(this);
         List<Runnable> seedWork = new ArrayList<>();
         sieve.digitCombos(level).forEach(mask -> {
             seedWork.add(() -> sieve.searchForUAs(mask));
@@ -2126,7 +2126,7 @@ public class Sudoku {
      * @throws IllegalArgumentException if this grid is not solved.
      */
     public String dc(int level, int numThreads) {
-        SudokuSieve sieve = new SudokuSieve(this);
+        Sieve sieve = new Sieve(this);
         List<Runnable> seedWork = new ArrayList<>();
         sieve.digitCombos(level).forEach(mask -> {
             seedWork.add(() -> sieve.searchForUAs(mask));
@@ -2148,7 +2148,7 @@ public class Sudoku {
      * @throws IllegalArgumentException if this grid is not solved.
      */
     public String fp(int level, int numThreads) {
-        SudokuSieve sieve = new SudokuSieve(this);
+        Sieve sieve = new Sieve(this);
         List<Runnable> seedWork = new ArrayList<>();
         sieve.fullPrintCombos(level).forEach(mask -> {
             seedWork.add(() -> sieve.searchForUAs(mask));
