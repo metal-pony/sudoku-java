@@ -19,7 +19,7 @@ import io.github.metal_pony.sudoku.util.ArraysUtil;
 
 import static io.github.metal_pony.sudoku.Constants.*;
 
-public class TestSudokuSieve {
+public class TestSieve {
     // Location of SudokuSieves json files.
     private static final String FIXTURES_RESOURCE_LVL2 = "/sieve-fixtures-lvl-2.json";
     private static final String FIXTURES_RESOURCE_LVL3 = "/sieve-fixtures-lvl-3.json";
@@ -27,7 +27,7 @@ public class TestSudokuSieve {
     // Reads the json test fixtures (array of SudokuSieve) from resources.
     private static List<Sieve> readTestFixtures(String resourcePath) {
         Gson gson = Main.buildGsonForSudoku();
-        InputStream fixtureStream = TestSudokuSieve.class.getResourceAsStream(resourcePath);
+        InputStream fixtureStream = TestSieve.class.getResourceAsStream(resourcePath);
         JsonReader reader = gson.newJsonReader(new InputStreamReader(fixtureStream));
         Sieve[] sieves = gson.fromJson(reader, Sieve[].class);
         return Arrays.asList(sieves);
