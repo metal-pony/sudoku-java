@@ -47,9 +47,9 @@ public class SudokuSieve {
         b[i++] = (byte)(size & 0xff);
 
         // Items
-        for (SudokuMask item : items()) {
-            System.arraycopy(item.toByteArray(), 0, b, i, SudokuMask.NUM_BYTES);
-            i += SudokuMask.NUM_BYTES;
+        for (Mask item : items()) {
+            System.arraycopy(item.toByteArray(), 0, b, i, Mask.NUM_BYTES);
+            i += Mask.NUM_BYTES;
         }
 
         return b;
@@ -87,11 +87,11 @@ public class SudokuSieve {
         }
         i += 4;
 
-        int NUM_BYTES = SudokuMask.NUM_BYTES;
+        int NUM_BYTES = Mask.NUM_BYTES;
         byte[] itemBytes = new byte[NUM_BYTES];
         for (int n = 0; n < numItems; n++) {
             System.arraycopy(bytes, i, itemBytes, 0, NUM_BYTES);
-            rawAdd(new SudokuMask(new BigInteger(itemBytes)));
+            rawAdd(new Mask(new BigInteger(itemBytes)));
             i += NUM_BYTES;
         }
     }
@@ -103,8 +103,8 @@ public class SudokuSieve {
      * @param m SudokuMask to check satisfies the given items.
      * @return True if `m` has bit(s) overlapping with each item.
      */
-    public static boolean maskSatisfiesSieve(Collection<SudokuMask> items, SudokuMask m) {
-        for (SudokuMask i : items) {
+    public static boolean maskSatisfiesSieve(Collection<Mask> items, Mask m) {
+        for (Mask i : items) {
             if (!i.intersects(m)) {
                 return false;
             }
@@ -114,7 +114,7 @@ public class SudokuSieve {
 
     private static class ItemGroup {
         final int order;
-        final TreeSet<SudokuMask> items;
+        final TreeSet<Mask> items;
         ItemGroup(int order) {
             this.order = order;
             this.items = new TreeSet<>();
@@ -181,7 +181,7 @@ public class SudokuSieve {
      * Creates and returns a new Set populated with this Sieve's items.
      * @return A new Set containing copies of this sieve's items.
      */
-    public Set<SudokuMask> items() {
+    public Set<Mask> items() {
         return items(new HashSet<>(size));
     }
 
@@ -192,10 +192,10 @@ public class SudokuSieve {
      * @param set A Set to copy items into.
      * @return The given set, for convenience.
      */
-    public synchronized Set<SudokuMask> items(Set<SudokuMask> set) {
+    public synchronized Set<Mask> items(Set<Mask> set) {
         for (ItemGroup group : _itemGroupsByBitCount) {
-            for (SudokuMask item : group.items) {
-                set.add(new SudokuMask(item));
+            for (Mask item : group.items) {
+                set.add(new Mask(item));
             }
         }
         return set;
@@ -208,10 +208,10 @@ public class SudokuSieve {
      * @param list A List to copy items into.
      * @return The given set, for convenience.
      */
-    public synchronized List<SudokuMask> items(List<SudokuMask> list) {
+    public synchronized List<Mask> items(List<Mask> list) {
         for (ItemGroup group : _itemGroupsByBitCount) {
-            for (SudokuMask item : group.items) {
-                list.add(new SudokuMask(item));
+            for (Mask item : group.items) {
+                list.add(new Mask(item));
             }
         }
         return list;
@@ -240,7 +240,7 @@ public class SudokuSieve {
             throw new IllegalArgumentException("arr improper length");
         }
         Arrays.fill(arr, 0);
-        for (SudokuMask item : items()) {
+        for (Mask item : items()) {
             for (int i : item.toIndices()) {
                 arr[i]++;
             }
@@ -254,10 +254,10 @@ public class SudokuSieve {
      * the least number of bits set.
      * @return The first item in the sieve; null if the sieve is empty.
      */
-    public synchronized SudokuMask first() {
+    public synchronized Mask first() {
         for (ItemGroup group : _itemGroupsByBitCount) {
             if (group.items.size() > 0) {
-                return new SudokuMask(group.items.first());
+                return new Mask(group.items.first());
             }
         }
         return null;
@@ -268,11 +268,11 @@ public class SudokuSieve {
      * @param mask SudokuMask to compare against the sieve items.
      * @return First Sieve item that contains no overlapping bits with mask.
      */
-    public synchronized SudokuMask firstNotOverlapping(SudokuMask mask) {
+    public synchronized Mask firstNotOverlapping(Mask mask) {
         for (ItemGroup group : _itemGroupsByBitCount) {
-            for (SudokuMask item : group.items) {
+            for (Mask item : group.items) {
                 if (!mask.intersects(item)) {
-                    return new SudokuMask(item);
+                    return new Mask(item);
                 }
             }
         }
@@ -284,11 +284,11 @@ public class SudokuSieve {
      * @param predicate Takes a SudokuMask and returns a boolean.
      * @return The found item; null if no items satisfy the predicate function.
      */
-    public synchronized SudokuMask find(Function<SudokuMask,Boolean> predicate) {
+    public synchronized Mask find(Function<Mask,Boolean> predicate) {
         for (ItemGroup group : _itemGroupsByBitCount) {
             if (group.items.isEmpty()) continue;
-            for (SudokuMask item : group.items) {
-                SudokuMask _item = new SudokuMask(item);
+            for (Mask item : group.items) {
+                Mask _item = new Mask(item);
                 if (predicate.apply(_item)) {
                     return _item;
                 }
@@ -312,14 +312,14 @@ public class SudokuSieve {
      * @return A new List containing copies of the sieve items associated with the number of clues.
      * @throws IllegalArgumentException If numClues is out of range.
      */
-    public List<SudokuMask> getItemByNumClues(int bitCount) {
+    public List<Mask> getItemByNumClues(int bitCount) {
         if (bitCount < 0 || bitCount > SPACES) {
             throw new IllegalArgumentException("Invalid number of clues");
         }
-        List<SudokuMask> results = new ArrayList<>();
+        List<Mask> results = new ArrayList<>();
         synchronized (this) {
-            for (SudokuMask item : groupForBitCount(bitCount).items) {
-                results.add(new SudokuMask(item));
+            for (Mask item : groupForBitCount(bitCount).items) {
+                results.add(new Mask(item));
             }
         }
         return results;
@@ -367,14 +367,14 @@ public class SudokuSieve {
      * @return List of SudokuMask.
      */
     // TODO These can be precompiled on class load
-    public List<SudokuMask> areaCombos(int level) {
+    public List<Mask> areaCombos(int level) {
         if (level < 1 || level > DIGITS - 1) throw new IllegalArgumentException("Invalid level");
 
-        List<SudokuMask> combos = new ArrayList<>();
+        List<Mask> combos = new ArrayList<>();
         for (int combo : DIGIT_COMBOS_MAP[level]) {
-            SudokuMask rowMask = new SudokuMask();
-            SudokuMask colMask = new SudokuMask();
-            SudokuMask regionMask = new SudokuMask();
+            Mask rowMask = new Mask();
+            Mask colMask = new Mask();
+            Mask regionMask = new Mask();
 
             for (int ci = 0; ci < SPACES; ci++) {
                 if ((combo & (1 << Sudoku.cellRow(ci))) > 0) {
@@ -404,13 +404,13 @@ public class SudokuSieve {
      * @param level (Bounds: [1, 8]) Number of digits in each generated mask.
      * @return List of SudokuMask.
      */
-    public List<SudokuMask> digitCombos(int level) {
+    public List<Mask> digitCombos(int level) {
         if (level < 1 || level > DIGITS - 1) throw new IllegalArgumentException("Invalid level");
 
-        List<SudokuMask> combos = new ArrayList<>();
+        List<Mask> combos = new ArrayList<>();
         int[] board = _config.toArray();
         for (int combo : DIGIT_COMBOS_MAP[level]) {
-            SudokuMask digMask = new SudokuMask();
+            Mask digMask = new Mask();
 
             for (int ci = 0; ci < SPACES; ci++) {
                 if ((combo & (1 << (board[ci]) - 1)) > 0) {
@@ -429,8 +429,8 @@ public class SudokuSieve {
      * @param level (Bounds: [1, 8]) Number of digits in each generated mask.
      * @return A new List containing all the generated area and digit masks.
      */
-    public List<SudokuMask> fullPrintCombos(int level) {
-        List<SudokuMask> combos = new ArrayList<>();
+    public List<Mask> fullPrintCombos(int level) {
+        List<Mask> combos = new ArrayList<>();
         combos.addAll(digitCombos(level));
         combos.addAll(areaCombos(level));
         return combos;
@@ -444,8 +444,8 @@ public class SudokuSieve {
      * @param mask Mask representing an unavoidable set.
      * @return True if the mask is an unavoidable set; otherwise false.
      */
-    public boolean validate(SudokuMask mask) {
-        Sudoku p = _config.filter(new SudokuMask(mask).flip());
+    public boolean validate(Mask mask) {
+        Sudoku p = _config.filter(new Mask(mask).flip());
         int emptyCells = p.numEmptyCells();
         p.reduce();
         return (
@@ -462,12 +462,12 @@ public class SudokuSieve {
      * @return True if the mask is covered by an unavoidable set mask in this sieve; otherwise false.
      * Empty masks (0 bitCount are always TRUE).
      */
-    public synchronized boolean isDerivative(SudokuMask mask) {
+    public synchronized boolean isDerivative(Mask mask) {
         if (mask.bitCount() == 0) return true;
 
         for (ItemGroup group : _itemGroupsByBitCount) {
             if (group.items.size() > 0) {
-                for (SudokuMask item : group.items) {
+                for (Mask item : group.items) {
                     if (mask.hasBitsSet(item)) {
                         return true;
                     }
@@ -483,7 +483,7 @@ public class SudokuSieve {
      * @param item Item to add.
      * @return True if the item was added; otherwise false if the item already exists.
      */
-    public synchronized boolean rawAdd(SudokuMask item) {
+    public synchronized boolean rawAdd(Mask item) {
         if (!groupForBitCount(item.bitCount()).items.contains(item)) {
             groupForBitCount(item.bitCount()).items.add(item);
             size++;
@@ -502,7 +502,7 @@ public class SudokuSieve {
      * @return True if the item was verified as a non-duplicate unavoidable set
      * and added to the sieve; otherwise false.
      */
-    public synchronized boolean add(SudokuMask item) {
+    public synchronized boolean add(Mask item) {
         if (!isDerivative(item) && validate(item)) {
             rawAdd(item);
             return true;
@@ -523,9 +523,9 @@ public class SudokuSieve {
      * @param searchSpace Indicates puzzle space to search for unavoidable sets.
      * @return Number of items that were added to this sieve.
      */
-    public int searchForUAs(SudokuMask searchSpace) {
+    public int searchForUAs(Mask searchSpace) {
         int addedCount = 0;
-        Sudoku puzzle = _config.filter(new SudokuMask(searchSpace).flip());
+        Sudoku puzzle = _config.filter(new Mask(searchSpace).flip());
         for (Sudoku solution : puzzle.solutions()) {
             if (add(_config.diffMask(solution))) {
                 addedCount++;
@@ -539,7 +539,7 @@ public class SudokuSieve {
      * @param item Item to remove.
      * @return True if the item was found and removed; otherwise false.
      */
-    public synchronized boolean remove(SudokuMask item) {
+    public synchronized boolean remove(Mask item) {
         if (groupForBitCount(item.bitCount()).items.remove(item)) {
             size--;
             return true;
@@ -553,7 +553,7 @@ public class SudokuSieve {
      * @param cellIndex Cell index.
      * @return A list containing all items that were removed.
      */
-    public synchronized List<SudokuMask> removeOverlapping(int cellIndex) {
+    public synchronized List<Mask> removeOverlapping(int cellIndex) {
         return removeOverlapping(cellIndex, new ArrayList<>());
     }
 
@@ -564,8 +564,8 @@ public class SudokuSieve {
      * @param removedList A list to add the removed items to.
      * @return The given list for convenience.
      */
-    public synchronized List<SudokuMask> removeOverlapping(int cellIndex, List<SudokuMask> removedList) {
-        SudokuMask mask = new SudokuMask();
+    public synchronized List<Mask> removeOverlapping(int cellIndex, List<Mask> removedList) {
+        Mask mask = new Mask();
         mask.setBit(cellIndex);
         return removeOverlapping(mask, removedList);
     }
@@ -577,10 +577,10 @@ public class SudokuSieve {
      * @param removedList A list to add the removed items to.
      * @return The given list for convenience.
      */
-    public synchronized List<SudokuMask> removeOverlapping(SudokuMask mask, List<SudokuMask> removedList) {
+    public synchronized List<Mask> removeOverlapping(Mask mask, List<Mask> removedList) {
         for (ItemGroup group : _itemGroupsByBitCount) {
-            final Iterator<SudokuMask> iter = group.items.iterator();
-            SudokuMask item;
+            final Iterator<Mask> iter = group.items.iterator();
+            Mask item;
             while (iter.hasNext()) {
                 item = iter.next();
                 if (mask.intersects(item)) {
@@ -598,9 +598,9 @@ public class SudokuSieve {
      * @param mask SudokuMask to check against the Items.
      * @return True if the mask contains at least one bit intersecting with each sieve item.
      */
-    public synchronized boolean doesMaskSatisfy(SudokuMask mask) {
+    public synchronized boolean doesMaskSatisfy(Mask mask) {
         for (ItemGroup group : _itemGroupsByBitCount) {
-            for (SudokuMask item : group.items) {
+            for (Mask item : group.items) {
                 if (!item.intersects(mask)) {
                     return false;
                 }
@@ -617,7 +617,7 @@ public class SudokuSieve {
         for (ItemGroup group : _itemGroupsByBitCount) {
             if (group.items.size() > 0) {
                 strb.append(String.format("  [%d]: [\n", group.order));
-                for (SudokuMask item : group.items) {
+                for (Mask item : group.items) {
                     strb.append(String.format("    %s\n", _config.filter(item).toString()));
                 }
                 strb.append("  ],\n");

@@ -533,11 +533,11 @@ public class Sudoku {
     }
 
     static class PuzzleSearchNode extends Node<Sudoku> {
-        SudokuMask mask;
+        Mask mask;
         int emptyCellIndex = -1;
         int candidates = -1;
 
-        PuzzleSearchNode(Sudoku src, SudokuMask m) {
+        PuzzleSearchNode(Sudoku src, Mask m) {
             super(null, new Sudoku());
             mask = m;
             load(src);
@@ -632,7 +632,7 @@ public class Sudoku {
      * @param mask SudokuMask that indicates the cells to use in the puzzle.
      * @param puzzleCallback Function that is called with each valid puzzle found.
      */
-    public static void searchForPuzzles(SudokuMask mask, Function<Sudoku,Boolean>puzzleCallback) {
+    public static void searchForPuzzles(Mask mask, Function<Sudoku,Boolean>puzzleCallback) {
         Sudoku p = new Sudoku();
 
         int[] areaBitCounts = mask.areaBitCounts();
@@ -1291,7 +1291,7 @@ public class Sudoku {
         int initSieveSize = sieve.size();
 
         Sudoku puzzle = null;
-        SudokuMask mask = new SudokuMask();
+        Mask mask = new Mask();
         if (numClues < 27) {
             sieve.seed(2);
         }
@@ -1408,8 +1408,9 @@ public class Sudoku {
         int maskFails = 0;
         int puzzleCheckFails = 0;
         int putBacks = 0;
-        SudokuMask mask = SudokuMask.full();
+        Mask mask = Mask.full();
         List<Integer> remaining = ArraysUtil.rangeList(SPACES);
+        /** Cells removed from the solution. */
         ArrayList<Integer> removed = new ArrayList<>();
         int[] indices = ArraysUtil.shuffle(ArraysUtil.range(SPACES));
         int choices = 0;
@@ -1457,7 +1458,7 @@ public class Sudoku {
                         });
                         Main.runWithThreads(seedWork);
                     } else if (puzzleCheckFails > 10_000 && _sieve.size() < 10_000) {
-                        _sieve.searchForUAs(new SudokuMask(mask).flip());
+                        _sieve.searchForUAs(new Mask(mask).flip());
                     }
 
                     mask.setBit(choice);
@@ -1961,10 +1962,10 @@ public class Sudoku {
      * Builds a new SudokuMask where bits are set for each digit on this sudoku.
      * @return A new SudokuMask.
      */
-    public SudokuMask getMask() {
-        if (isFull()) return SudokuMask.full();
-        if (isEmpty()) return new SudokuMask();
-        SudokuMask result = new SudokuMask();
+    public Mask getMask() {
+        if (isFull()) return Mask.full();
+        if (isEmpty()) return new Mask();
+        Mask result = new Mask();
         for (int ci = 0; ci < SPACES; ci++) {
             if (digits[ci] > 0) {
                 result.setBit(ci);
@@ -1979,8 +1980,8 @@ public class Sudoku {
      * @param encoded 9-bit encoded value representing multiple digits.
      * @return A new SudokuMask with bits set for select digits on the board.
      */
-    public SudokuMask maskForDigits(int encoded) {
-        SudokuMask result = new SudokuMask();
+    public Mask maskForDigits(int encoded) {
+        Mask result = new Mask();
         for (int ci = 0; ci < SPACES; ci++) {
             if ((candidates[ci] & encoded) > 0) {
                 result = result.setBit(ci);
@@ -2004,7 +2005,7 @@ public class Sudoku {
         // int minNumCells = SPACES;
         int maxNumCells = 0;
         int[] itemCountByNumCells = new int[SPACES];
-        for (SudokuMask ua : sieve.items()) {
+        for (Mask ua : sieve.items()) {
             int numCells = ua.bitCount();
             itemCountByNumCells[numCells]++;
             // if (numCells < minNumCells) minNumCells = numCells;
@@ -2414,7 +2415,7 @@ public class Sudoku {
      * @param mask A mask indicating which digits to keep in the result.
      * @return A new Sudoku with filtered board values.
      */
-    public Sudoku filter(SudokuMask mask) {
+    public Sudoku filter(Mask mask) {
         Sudoku result = new Sudoku();
         for (int ci = 0; ci < SPACES; ci++) {
             if (mask.testBit(ci) && digits[ci] > 0) {
@@ -2429,7 +2430,7 @@ public class Sudoku {
      * @param mask A mask indicating which digits to keep in the result.
      * @return A new Sudoku with filtered board values.
      */
-    public String filterStr(SudokuMask mask) {
+    public String filterStr(Mask mask) {
         char[] strb = new char[SPACES];
         for (int ci = 0; ci < SPACES; ci++) {
             strb[ci] = (mask.testBit(ci) && digits[ci] > 0) ? (char)('0' + digits[ci]) : '.';
@@ -2442,8 +2443,8 @@ public class Sudoku {
      * @param other Another sudoku.
      * @return A new SudokuMask where bits set indicate a difference between boards.
      */
-    public SudokuMask diffMask(Sudoku other) {
-        SudokuMask result = new SudokuMask();
+    public Mask diffMask(Sudoku other) {
+        Mask result = new Mask();
         for (int i = 0; i < SPACES; i++) {
             if (digits[i] != other.digits[i]) {
                result.setBit(i);
@@ -2540,7 +2541,7 @@ public class Sudoku {
      * as indicated by the bits set.
      * @return Index of an empty cell, or -1 if no empty cells exist.
      */
-    public int pickEmptyCellFromMask(SudokuMask mask) {
+    public int pickEmptyCellFromMask(Mask mask) {
         if (numEmptyCells == 0) return -1;
 
         int min = DIGITS + 1;

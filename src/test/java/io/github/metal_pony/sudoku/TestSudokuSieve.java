@@ -77,17 +77,17 @@ public class TestSudokuSieve {
         for (int i = 0; i < fixtures2.size(); i++) {
             SudokuSieve fixture = fixtures2.get(i);
             Sudoku config = fixture.config();
-            List<SudokuMask> fixtureItems = fixture.items(new ArrayList<>());
+            List<Mask> fixtureItems = fixture.items(new ArrayList<>());
 
             SudokuSieve subject = new SudokuSieve(config);
             assertEquals(0, subject.size());
             subject.seed();
-            List<SudokuMask> subjectItems = subject.items(new ArrayList<>());
+            List<Mask> subjectItems = subject.items(new ArrayList<>());
 
             assertEquals(fixture.size(), subject.size());
             for (int j = 0; j < fixtureItems.size(); j++) {
-                SudokuMask fItem = fixtureItems.get(j);
-                SudokuMask subjItem = subjectItems.get(j);
+                Mask fItem = fixtureItems.get(j);
+                Mask subjItem = subjectItems.get(j);
 
                 assertEquals(fItem, subjItem, String.format(
                     "Expected item was not found in seeded sieve:\n[%s] %s",
@@ -102,17 +102,17 @@ public class TestSudokuSieve {
         for (int i = 0; i < fixtures3.size(); i++) {
             SudokuSieve fixture = fixtures3.get(i);
             Sudoku config = fixture.config();
-            List<SudokuMask> fixtureItems = fixture.items(new ArrayList<>());
+            List<Mask> fixtureItems = fixture.items(new ArrayList<>());
 
             SudokuSieve subject = new SudokuSieve(config);
             assertEquals(0, subject.size());
             subject.seed(3);
-            List<SudokuMask> subjectItems = subject.items(new ArrayList<>());
+            List<Mask> subjectItems = subject.items(new ArrayList<>());
 
             assertEquals(fixture.size(), subject.size());
             for (int j = 0; j < fixtureItems.size(); j++) {
-                SudokuMask fItem = fixtureItems.get(j);
-                SudokuMask subjItem = subjectItems.get(j);
+                Mask fItem = fixtureItems.get(j);
+                Mask subjItem = subjectItems.get(j);
 
                 assertEquals(fItem, subjItem, String.format(
                     "Expected item was not found in seeded sieve:\n[%s] %s",
@@ -127,7 +127,7 @@ public class TestSudokuSieve {
         for (int i = 0; i < fixtures2.size(); i++) {
             SudokuSieve fixture = fixtures2.get(i);
             Sudoku config = fixture.config();
-            List<SudokuMask> fixtureItems = fixture.items(new ArrayList<>());
+            List<Mask> fixtureItems = fixture.items(new ArrayList<>());
 
             List.of(1, 2, 8, 16, 64).forEach(numThreads -> {
                 SudokuSieve subject = new SudokuSieve(config);
@@ -139,11 +139,11 @@ public class TestSudokuSieve {
                 });
                 Main.runWithThreads(seedWork, numThreads);
 
-                List<SudokuMask> subjectItems = subject.items(new ArrayList<>());
+                List<Mask> subjectItems = subject.items(new ArrayList<>());
                 assertEquals(fixture.size(), subject.size());
                 for (int j = 0; j < fixtureItems.size(); j++) {
-                    SudokuMask fItem = fixtureItems.get(j);
-                    SudokuMask subjItem = subjectItems.get(j);
+                    Mask fItem = fixtureItems.get(j);
+                    Mask subjItem = subjectItems.get(j);
 
                     assertEquals(fItem, subjItem, String.format(
                         "Expected item was not found in seeded sieve:\n[%s] %s",
@@ -159,7 +159,7 @@ public class TestSudokuSieve {
         for (int i = 0; i < fixtures3.size(); i++) {
             SudokuSieve fixture = fixtures3.get(i);
             Sudoku config = fixture.config();
-            List<SudokuMask> fixtureItems = fixture.items(new ArrayList<>());
+            List<Mask> fixtureItems = fixture.items(new ArrayList<>());
 
             List.of(1, 2, 8, 16, 64).forEach(numThreads -> {
                 SudokuSieve subject = new SudokuSieve(config);
@@ -171,11 +171,11 @@ public class TestSudokuSieve {
                 });
                 Main.runWithThreads(seedWork, numThreads);
 
-                List<SudokuMask> subjectItems = subject.items(new ArrayList<>());
+                List<Mask> subjectItems = subject.items(new ArrayList<>());
                 assertEquals(fixture.size(), subject.size());
                 for (int j = 0; j < fixtureItems.size(); j++) {
-                    SudokuMask fItem = fixtureItems.get(j);
-                    SudokuMask subjItem = subjectItems.get(j);
+                    Mask fItem = fixtureItems.get(j);
+                    Mask subjItem = subjectItems.get(j);
 
                     assertEquals(fItem, subjItem, String.format(
                         "Expected item was not found in seeded sieve:\n[%s] %s",
@@ -220,21 +220,21 @@ public class TestSudokuSieve {
         assertEquals(fixture.items(), subject.items());
 
         for (int ci = 0; ci < SPACES; ci++) {
-            List<SudokuMask> removed = subject.removeOverlapping(ci);
+            List<Mask> removed = subject.removeOverlapping(ci);
             assertEquals(fixture.size(), subject.size() + removed.size());
 
             // Removed items overlap with the cell
-            for (SudokuMask removedItem : removed) {
+            for (Mask removedItem : removed) {
                 assertTrue(removedItem.testBit(ci));
             }
 
             // Remaining items do NOT overlap with the cell
-            for (SudokuMask remainingItem : subject.items()) {
+            for (Mask remainingItem : subject.items()) {
                 assertFalse(remainingItem.testBit(ci));
             }
 
             // Removed items can be added back again
-            for (SudokuMask removedItem : removed) {
+            for (Mask removedItem : removed) {
                 assertTrue(subject.add(removedItem));
             }
 
@@ -247,33 +247,33 @@ public class TestSudokuSieve {
     void testIsDerivative() {
         SudokuSieve subject = ArraysUtil.chooseRandom(fixtures3);
         // Do NOT modify list or items directly because they are shared among the tests below.
-        List<SudokuMask> items = subject.items(new ArrayList<>());
+        List<Mask> items = subject.items(new ArrayList<>());
 
         // Always true when mask is empty, even if the sieve is empty.
-        assertTrue(subject.isDerivative(new SudokuMask()));
+        assertTrue(subject.isDerivative(new Mask()));
         SudokuSieve emptySieve = new SudokuSieve(Sudoku.generateConfig());
-        assertTrue(emptySieve.isDerivative(new SudokuMask()));
+        assertTrue(emptySieve.isDerivative(new Mask()));
 
         for (int i = 0; i < items.size(); i++) {
             // Do NOT modify this item.
-            SudokuMask item = items.get(i);
+            Mask item = items.get(i);
 
             // Existing items are always considered derivatives.
             assertTrue(subject.isDerivative(item));
 
             // Existing items + bits = always a derivative.
-            for (int bit : new SudokuMask(item).flip().toIndices()) {
-                assertTrue(subject.isDerivative(new SudokuMask(item).setBit(bit)));
+            for (int bit : new Mask(item).flip().toIndices()) {
+                assertTrue(subject.isDerivative(new Mask(item).setBit(bit)));
             }
 
             // Existing items - bits = NEVER a derivative.
             for (int bit : item.toIndices()) {
-                assertFalse(subject.isDerivative(new SudokuMask(item).unsetBit(bit)));
+                assertFalse(subject.isDerivative(new Mask(item).unsetBit(bit)));
             }
 
             // Combinations of items are always derivatives.
             for (int j = i + 1; j < items.size(); j++) {
-                SudokuMask comboItem = new SudokuMask(item).add(items.get(j));
+                Mask comboItem = new Mask(item).add(items.get(j));
                 assertTrue(subject.isDerivative(comboItem));
             }
         }
@@ -287,33 +287,33 @@ public class TestSudokuSieve {
 
         for (SudokuSieve subject : allFixtures) {
             // Do NOT modify list or items directly because they are shared among the tests below.
-            List<SudokuMask> items = subject.items(new ArrayList<>());
+            List<Mask> items = subject.items(new ArrayList<>());
 
             // Empty mask = invalid
-            assertFalse(subject.validate(new SudokuMask()));
+            assertFalse(subject.validate(new Mask()));
             // Full mask = invalid
-            assertFalse(subject.validate(SudokuMask.full()));
+            assertFalse(subject.validate(Mask.full()));
 
             for (int i = 0; i < items.size(); i++) {
                 // Do NOT modify this item.
-                SudokuMask item = items.get(i);
+                Mask item = items.get(i);
 
                 // Existing items = valid
                 assertTrue(subject.validate(item));
 
                 // Existing items + bits (i.e. derivative items) = invalid
-                for (int bit : new SudokuMask(item).flip().toIndices()) {
-                    assertFalse(subject.validate(new SudokuMask(item).setBit(bit)));
+                for (int bit : new Mask(item).flip().toIndices()) {
+                    assertFalse(subject.validate(new Mask(item).setBit(bit)));
                 }
 
                 // Existing items - bits = invalid
                 for (int bit : item.toIndices()) {
                     assertFalse(
-                        subject.validate(new SudokuMask(item).unsetBit(bit)),
+                        subject.validate(new Mask(item).unsetBit(bit)),
                         String.format(
                             "%s\n%s",
                             subject.config().toString(),
-                            new SudokuMask(item).unsetBit(bit).toBigInt().toString()
+                            new Mask(item).unsetBit(bit).toBigInt().toString()
                         )
                     );
                 }
@@ -322,13 +322,13 @@ public class TestSudokuSieve {
 
         // This combinatorial check was separated to conserve test runtime.
         SudokuSieve subject = fixtures2.getFirst();
-        List<SudokuMask> items = subject.items(new ArrayList<>());
+        List<Mask> items = subject.items(new ArrayList<>());
         for (int i = 0; i < items.size(); i++) {
             // Do NOT modify this item.
-            SudokuMask item = items.get(i);
+            Mask item = items.get(i);
             // Combinations of items = invalid
             for (int j = i + 1; j < items.size(); j++) {
-                SudokuMask comboItem = new SudokuMask(item).add(items.get(j));
+                Mask comboItem = new Mask(item).add(items.get(j));
                 assertFalse(subject.validate(comboItem));
             }
         }
@@ -345,8 +345,8 @@ public class TestSudokuSieve {
             assertEquals(subject.size(), deserialized.size());
             assertEquals(subject.config().toString(), deserialized.config().toString());
 
-            List<SudokuMask> subjectItems = subject.items(new ArrayList<>());
-            List<SudokuMask> items = deserialized.items(new ArrayList<>());
+            List<Mask> subjectItems = subject.items(new ArrayList<>());
+            List<Mask> items = deserialized.items(new ArrayList<>());
             assertEquals(subjectItems, items);
         }
     }

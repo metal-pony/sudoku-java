@@ -27,14 +27,14 @@ import io.github.metal_pony.sudoku.SieveSearcher.Node.NodeJsonAdapter;
 public class SieveSearcher {
   public static class Node {
     Node prev;
-    SudokuMask mask;
-    SudokuMask seen;
+    Mask mask;
+    Mask seen;
     int[] choices;
     int index;
-    Node(Node prev, SudokuMask mask, SudokuMask seen, SudokuMask choices) {
+    Node(Node prev, Mask mask, Mask seen, Mask choices) {
       this.prev = prev;
-      this.mask = new SudokuMask(mask);
-      this.seen = new SudokuMask(seen);
+      this.mask = new Mask(mask);
+      this.seen = new Mask(seen);
       this.choices = choices.toIndicesCached();
       this.index = this.choices.length;
       rotate();
@@ -61,7 +61,7 @@ public class SieveSearcher {
     // Creates a new Node with choices extended from this one.
     Node next(SudokuSieve sieve) {
       if (index < 0) return null;
-      SudokuMask item = sieve.firstNotOverlapping(mask);
+      Mask item = sieve.firstNotOverlapping(mask);
       if (item == null) return null;
       return new Node(this, mask, seen, item);
     }
@@ -107,7 +107,7 @@ public class SieveSearcher {
           return null;
         }
 
-        Node node = new Node(null, new SudokuMask(), new SudokuMask(), new SudokuMask());
+        Node node = new Node(null, new Mask(), new Mask(), new Mask());
         reader.beginObject();
         while (reader.hasNext()) {
           String name = reader.nextName();
@@ -116,10 +116,10 @@ public class SieveSearcher {
               node.prev = read(reader);
               break;
             case "mask":
-              node.mask = new SudokuMask(reader.nextString());
+              node.mask = new Mask(reader.nextString());
               break;
             case "seen":
-              node.seen = new SudokuMask(reader.nextString());
+              node.seen = new Mask(reader.nextString());
               break;
             case "index":
               node.index = reader.nextInt();
@@ -177,7 +177,7 @@ public class SieveSearcher {
     long _pc = 0L;
 
     while (node != null && active) {
-      SudokuMask mask = node.mask;
+      Mask mask = node.mask;
 
       // boolean sieveSatisfied = sieve.doesMaskSatisfy(mask);
       // boolean isPuzzle = sieveSatisfied && solution.filter(mask).solutionsFlag() == 1;
@@ -354,7 +354,7 @@ public class SieveSearcher {
     SudokuSieve getClone() {
       return new SudokuSieve(master) {
         @Override
-        public synchronized boolean add(SudokuMask item) {
+        public synchronized boolean add(Mask item) {
           boolean result = super.add(item);
           if (result) master.rawAdd(item);
           return result;
@@ -438,9 +438,9 @@ public class SieveSearcher {
    * @param mask
    * @return
    */
-  public Node getRootNodeFromMask(SudokuMask mask) {
+  public Node getRootNodeFromMask(Mask mask) {
     SudokuSieve sieve = group.getClone();
-    if (mask == null) mask = new SudokuMask();
+    if (mask == null) mask = new Mask();
 
     // First check that mask isn't a valid puzzle.
     Sudoku p = sieve.config().filter(mask);
@@ -449,7 +449,7 @@ public class SieveSearcher {
       return null;
     }
 
-    SudokuMask rootItem = sieve.firstNotOverlapping(mask);
+    Mask rootItem = sieve.firstNotOverlapping(mask);
     int seedLevel = 2;
     while ((sieve.isEmpty() || rootItem == null)) {
       if (sieve.isEmpty()) {

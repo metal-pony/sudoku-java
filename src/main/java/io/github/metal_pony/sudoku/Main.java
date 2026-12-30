@@ -223,14 +223,14 @@ public class Main {
     // Generate a random palindrome SudokuMask that satisfies the prime sieve.
 
     long paliGenTimeStart = System.currentTimeMillis();
-    SudokuMask paliMask = new SudokuMask();
+    Mask paliMask = new Mask();
     final int k = clues / 2;
     final long nck = Counting.NChooseKLong(40, k);
     long r = 0L;
     do {
       r = ThreadLocalRandom.current().nextLong(nck);
       paliMask.palindrome(clues, r);
-    } while (!SudokuMask.satisfiesPrimeSieve(paliMask));
+    } while (!Mask.satisfiesPrimeSieve(paliMask));
     long paliGenTimeEnd = System.currentTimeMillis();
     printf(
       """

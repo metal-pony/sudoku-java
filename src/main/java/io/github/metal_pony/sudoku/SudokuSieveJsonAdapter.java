@@ -46,7 +46,7 @@ public class SudokuSieveJsonAdapter extends TypeAdapter<SudokuSieve> {
         writer.value(config.toString());
         writer.name("items");
         writer.beginArray();
-        for (SudokuMask item : sieve.items(new ArrayList<>())) {
+        for (Mask item : sieve.items(new ArrayList<>())) {
             writer.value("0x" + item.toBigInt().toString(16));
         }
         writer.endArray();
@@ -60,7 +60,7 @@ public class SudokuSieveJsonAdapter extends TypeAdapter<SudokuSieve> {
             return null;
         }
         Sudoku config = null;
-        List<SudokuMask> items = new ArrayList<>();
+        List<Mask> items = new ArrayList<>();
 
         reader.beginObject();
         while (reader.hasNext()) {
@@ -72,7 +72,7 @@ public class SudokuSieveJsonAdapter extends TypeAdapter<SudokuSieve> {
                 case "items":
                     reader.beginArray();
                     while (reader.hasNext()) {
-                        items.add(new SudokuMask(reader.nextString()));
+                        items.add(new Mask(reader.nextString()));
                     }
                     reader.endArray();
                     break;
