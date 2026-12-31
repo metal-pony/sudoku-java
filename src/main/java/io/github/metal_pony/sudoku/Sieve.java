@@ -249,6 +249,23 @@ public class Sieve {
     }
 
     /**
+     * Creates a new Sieve that is a copy of this one including its items, and hooks
+     * the rawAdd method such that any items added to the clone will also be added to this.
+     * @return A copy of this Sieve.
+     */
+    public Sieve getClone() {
+        Sieve master = this;
+        return new Sieve(master) {
+            @Override
+            public boolean rawAdd(Mask item) {
+                boolean result = super.rawAdd(item);
+                if (result) master.rawAdd(item);
+                return result;
+            }
+        };
+    }
+
+    /**
      * Gets the first item in the sieve. Items are organized primarily by
      * their number of bits set, ascending, so the first items should have
      * the least number of bits set.
