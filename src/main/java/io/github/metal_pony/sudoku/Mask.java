@@ -612,10 +612,19 @@ public class Mask implements Comparable<Mask>, Comparator<Mask> {
      * @return Multiline string of the mask.
      */
     public String toMedString() {
+        return toMedString('.');
+    }
+
+    /**
+     * Builds a multiline string representation of this mask.
+     * @param emptySpaceChar Character to use for empty cells.
+     * @return Multiline string of the mask.
+     */
+    public String toMedString(char emptySpaceChar) {
         StringBuilder strb = new StringBuilder();
         String lineSep = System.lineSeparator();
         for (int i = 0; i < SPACES; i++) {
-            strb.append(testBit(i) ? '#' : '.');
+            strb.append(testBit(i) ? '#' : emptySpaceChar);
 
             // Print pipe between region columns
             if ((((i+1)%3) == 0) && (((i+1)%9) != 0)) {
