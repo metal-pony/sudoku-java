@@ -13,34 +13,34 @@ import static io.github.metal_pony.sudoku.Constants.*;
 /**
 * [EXPERIMENTAL] A map structure for disjoint unavoidable sets for sudoku.
 */
-public class DisjointSetsMap extends SetArray<SudokuMask> {
+public class DisjointSetsMap extends SetArray<Mask> {
     static class DjNode {
         // The number of UAs this mask contains
         int n;
-        SudokuMask mask;
+        Mask mask;
         DjNode() {
-            this(0, new SudokuMask());
+            this(0, new Mask());
         }
         DjNode(DjNode other) {
-            this(other.n, new SudokuMask(other.mask));
+            this(other.n, new Mask(other.mask));
         }
-        DjNode(int n, SudokuMask mask) {
+        DjNode(int n, Mask mask) {
             this.n = n;
             this.mask = mask;
         }
-        List<DjNode> nexts(List<SudokuMask> maskPool) {
+        List<DjNode> nexts(List<Mask> maskPool) {
             List<DjNode> nexts = new ArrayList<>();
-            for (SudokuMask maybeNext : maskPool) {
+            for (Mask maybeNext : maskPool) {
                 if (!mask.intersects(maybeNext)) {
-                    nexts.add(new DjNode(n + 1, new SudokuMask(mask).add(maybeNext)));
+                    nexts.add(new DjNode(n + 1, new Mask(mask).add(maybeNext)));
                 }
             }
             return nexts;
         }
-        void nexts(Collection<SudokuMask> maskPool, Consumer<DjNode> callback) {
-            for (SudokuMask maybeNext : maskPool) {
+        void nexts(Collection<Mask> maskPool, Consumer<DjNode> callback) {
+            for (Mask maybeNext : maskPool) {
                 if (!mask.intersects(maybeNext)) {
-                    callback.accept(new DjNode(n + 1, new SudokuMask(mask).add(maybeNext)));
+                    callback.accept(new DjNode(n + 1, new Mask(mask).add(maybeNext)));
                 }
             }
         }
@@ -62,7 +62,7 @@ public class DisjointSetsMap extends SetArray<SudokuMask> {
     public void dumpTo(DisjointSetsMap other) {
         for (int i = length - 1; i > 0; i--) {
             if (!list.get(i).isEmpty()) {
-                for (SudokuMask item : list.get(i)) {
+                for (Mask item : list.get(i)) {
                     other.add(item, i);
                 }
                 list.get(i).clear();
@@ -73,10 +73,10 @@ public class DisjointSetsMap extends SetArray<SudokuMask> {
 
     /**
      * Adds all items in this set that overlap with the given mask to the given setmap.
-     * @param mask SudokuMask to check items against for overlap.
+     * @param mask Mask to check items against for overlap.
      * @param other Another DisjointSetsMap to add overlapping items into.
      */
-    public void splitOutOverlapping(SudokuMask mask, DisjointSetsMap other) {
+    public void splitOutOverlapping(Mask mask, DisjointSetsMap other) {
         for (int i = length - 1; i > 0; i--) {
             final int _i = i;
             list.get(i).removeIf(item -> {
@@ -92,14 +92,14 @@ public class DisjointSetsMap extends SetArray<SudokuMask> {
 
     /**
      * Builds the disjoint sets from the given sieve.
-     * @param sieve SudokuSieve used to initialize this setsmap.
+     * @param sieve Sieve used to initialize this setsmap.
      */
-    public void build(SudokuSieve sieve) {
-        Set<SudokuMask> items = sieve.items();
+    public void build(Sieve sieve) {
+        Set<Mask> items = sieve.items();
 
         Queue<DjNode> q = new LinkedList<>();
-        for (SudokuMask m : items) {
-            DjNode node = new DjNode(1, new SudokuMask(m));
+        for (Mask m : items) {
+            DjNode node = new DjNode(1, new Mask(m));
             q.offer(node);
             add(node.mask, node.n);
             // System.out.printf("[%d] [%2d] %s\n", size() - 1, node.n, grid.filterStr(node.mask));
@@ -122,13 +122,13 @@ public class DisjointSetsMap extends SetArray<SudokuMask> {
      * @param mask Mask to check this set's items against for overlap.
      * @return Mask from this set that does not overlap with the given mask.
      */
-    public SudokuMask largestNonOverlapping(SudokuMask mask) {
+    public Mask largestNonOverlapping(Mask mask) {
         for (int i = length - 1; i > 0; i--) {
-            Set<SudokuMask> set = list.get(i);
+            Set<Mask> set = list.get(i);
             if (!set.isEmpty()) {
-                for (SudokuMask item : set) {
+                for (Mask item : set) {
                     if (!mask.intersects(item)) {
-                        return new SudokuMask(item);
+                        return new Mask(item);
                     }
                 }
             }
@@ -141,12 +141,12 @@ public class DisjointSetsMap extends SetArray<SudokuMask> {
      * @param mask Mask to check this set's items against for overlap.
      * @return Mask from this set that does not overlap with the given mask.
      */
-    public int minToSatisfy(SudokuMask mask) {
+    public int minToSatisfy(Mask mask) {
         // int bc = mask.bitCount();
         for (int i = length - 1; i > 0; i--) {
-            Set<SudokuMask> set = list.get(i);
+            Set<Mask> set = list.get(i);
             if (!set.isEmpty()) {
-                for (SudokuMask item : set) {
+                for (Mask item : set) {
                     if (!mask.intersects(item)) {
                         return i;
                     }

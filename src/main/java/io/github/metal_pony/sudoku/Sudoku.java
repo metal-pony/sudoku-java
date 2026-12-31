@@ -532,96 +532,73 @@ public class Sudoku {
         return strb.toString();
     }
 
-    private static class PuzzleSearchNode {
-        Sudoku sudoku = new Sudoku();
-        SudokuMask mask;
+    static class PuzzleSearchNode extends Node<Sudoku> {
+        Mask mask;
         int emptyCellIndex = -1;
         int candidates = -1;
 
-        // PuzzleSearchNode() {}
-        PuzzleSearchNode(Sudoku src, SudokuMask m) {
+        PuzzleSearchNode(Sudoku src, Mask m) {
+            super(null, new Sudoku());
             mask = m;
             load(src);
         }
+
         PuzzleSearchNode(PuzzleSearchNode other) {
+            super(other, new Sudoku());
             this.mask = other.mask;
-            sudoku.copyFrom(other.sudoku);
+            data.copyFrom(other.data);
             this.emptyCellIndex = other.emptyCellIndex;
             this.candidates = other.candidates;
         }
 
         void load(Sudoku src) {
-            sudoku.copyFrom(src);
+            data.copyFrom(src);
             pickCell();
         }
 
         void pickCell() {
-            emptyCellIndex = sudoku.pickEmptyCellFromMask(mask);
-            candidates = (emptyCellIndex == -1) ? 0 : sudoku.candidates[emptyCellIndex];
+            emptyCellIndex = data.pickEmptyCellFromMask(mask);
+            candidates = (emptyCellIndex == -1) ? 0 : data.candidates[emptyCellIndex];
         }
 
-        PuzzleSearchNode next() {
+        @Override
+        public PuzzleSearchNode next() {
             // No further branches to try (sudoku is probably invalid or solved).
-            if (!maybeHasNext()) return null;
+            if (!hasNext()) return null;
 
-            // Recycle a node if there are any.
-            PuzzleSearchNode nextNode = new PuzzleSearchNode(this);
-            // nextNode.sudoku.copyFrom(sudoku);
+            PuzzleSearchNode n = new PuzzleSearchNode(this);
+            Sudoku nSudoku = n.data();
 
             // Pick a random candidate and set it in the next node.
             // If the choice renders the puzzle invalid, pick a new candidate.
             // If all choices are invalid, return null (no next).
-            int[] candidateDigits = CANDIDATES[candidates];
-            int randomCandidateDigit = candidateDigits[ThreadLocalRandom.current().nextInt(candidateDigits.length)];
-            nextNode.sudoku.setDigit(emptyCellIndex, randomCandidateDigit);
-            candidates &= ~(ENCODER[randomCandidateDigit]);
+            int chosenDigit = ArraysUtil.chooseRandom(CANDIDATES[candidates]);
+            nSudoku.setDigit(emptyCellIndex, chosenDigit);
+            candidates &= ~(ENCODER[chosenDigit]);
 
-            if (nextNode.sudoku.isValid) {
-                for (int ni : CELL_NEIGHBORS[emptyCellIndex]) {
-                    nextNode.sudoku.reduceCandidates(ni);
-                }
-            }
+            // setDigit may have invalidated the puzzle
+            if (!nSudoku.isValid) return next();
+            nSudoku.reduceNeighborCandidates(emptyCellIndex);
+            // reducing candidates may also invalidate the puzzle
+            if (!nSudoku.isValid) return next();
 
-            if (nextNode.sudoku.isValid) {
-                nextNode.pickCell();
-                return nextNode;
-            } else {
-                return next();
-            }
-
-            // Alternate logic -- not yet tested
-            // do {
-            //     int[] candidateDigits = CANDIDATES[candidates];
-            //     int randomCandidateDigit = candidateDigits[ThreadLocalRandom.current().nextInt(candidateDigits.length)];
-            //     nextNode.sudoku.setDigit(emptyCellIndex, randomCandidateDigit);
-            //     candidates &= ~(ENCODER[randomCandidateDigit]);
-            // } while (!nextNode.sudoku.isValid && candidates > 0);
-            // if (!nextNode.sudoku.isValid || candidates == 0) return null;
-
-            // for (int ni : CELL_NEIGHBORS[emptyCellIndex]) {
-            //     nextNode.sudoku.constrainCell(ni);
-            // }
-            // if (!nextNode.sudoku.isValid) return null;
-            // nextNode.pickCell();
-
-            // return nextNode;
+            n.pickCell();
+            return n;
         }
 
         List<PuzzleSearchNode> nexts() {
             // No further branches to try (sudoku is probably invalid or solved).
-            if (!maybeHasNext()) return null;
+            if (!hasNext()) return null;
 
             ArrayList<PuzzleSearchNode> nextNodes = new ArrayList<>();
 
             Sudoku s = new Sudoku();
             for (int d : CANDIDATES[candidates]) {
-                s.copyFrom(this.sudoku);
+                s.copyFrom(this.data);
                 s.setDigit(emptyCellIndex, d);
 
                 if (s.isValid) {
-                    for (int ni : CELL_NEIGHBORS[emptyCellIndex]) {
-                        s.reduceCandidates(ni);
-                    }
+                    s.reduceNeighborCandidates(emptyCellIndex);
                 }
 
                 if (s.isValid) {
@@ -633,8 +610,9 @@ public class Sudoku {
             return nextNodes;
         }
 
-        boolean maybeHasNext() {
-            return (candidates > 0 && sudoku.isValid);
+        @Override
+        public boolean hasNext() {
+            return (candidates > 0 && data.isValid);
         }
 
         @Override
@@ -651,10 +629,10 @@ public class Sudoku {
      * Searches for puzzles with the given mask. When a valid sudoku is found,
      * invokes the given callback function. The callback function should return
      * true to continue searching, false otherwise.
-     * @param mask SudokuMask that indicates the cells to use in the puzzle.
+     * @param mask Mask that indicates the cells to use in the puzzle.
      * @param puzzleCallback Function that is called with each valid puzzle found.
      */
-    public static void searchForPuzzles(SudokuMask mask, Function<Sudoku,Boolean>puzzleCallback) {
+    public static void searchForPuzzles(Mask mask, Function<Sudoku,Boolean>puzzleCallback) {
         Sudoku p = new Sudoku();
 
         int[] areaBitCounts = mask.areaBitCounts();
@@ -682,11 +660,7 @@ public class Sudoku {
             int ci = areaIndices[i];
             if (mask.testBit(ci)) {
                 p.setDigit(ci, digits[index++]);
-                for (int ni : CELL_NEIGHBORS[ci]) {
-                    // p.reduceCell(ni);
-                    // p.candidates[ni] &= ~p.cellConstraints(ni);
-                    p.reduceCandidates(ni);
-                }
+                p.reduceNeighborCandidates(ci);
             }
         }
 
@@ -695,7 +669,7 @@ public class Sudoku {
 
         while (!stack.isEmpty()) {
             PuzzleSearchNode top = stack.peek();
-            p = top.sudoku;
+            p = top.data;
             if (p.numClues() == mask.bitCount()) {
                 int flag = p.solutionsFlag();
                 if (flag == 1) {
@@ -806,18 +780,6 @@ public class Sudoku {
         copyFrom(digits);
     }
 
-    /** Helper that converts byte[] representation of sudoku board into int[].*/
-    private static int[] fromBytes(byte[] bytes) {
-        if (bytes.length != 41) throw new IllegalArgumentException("bytes length must be 41");
-        int[] _digits = new int[SPACES];
-        for (int bi = 0; bi < 40; bi++) {
-            _digits[2*bi] = (int)( (bytes[bi] >>> 4) & 0xf );
-            _digits[2*bi + 1] = (int)( bytes[bi] & 0xf );
-        }
-        _digits[80] = (int)( (bytes[40] >>> 4) & 0xf );
-        return _digits;
-    }
-
     /**
      * Creates a new Sudoku instance from a given byte array.
      * The array must be a specific length (41), as each byte will cover 2 cells.
@@ -825,7 +787,8 @@ public class Sudoku {
      * @throws IllegalArgumentException if the byte array length is not 41.
      */
     public Sudoku(byte[] bytes) {
-        this(fromBytes(bytes));
+        this();
+        copyFrom(bytes);
     }
 
     /**
@@ -867,6 +830,26 @@ public class Sudoku {
         reset();
 
         for (int ci = 0; ci < SPACES; ci++) {
+            int d = digits[ci];
+            if (d > 0 && d <= DIGITS) {
+                setDigit(ci, d);
+            }
+        }
+    }
+
+    /**
+     * Overwrites the state of this instance with the given sudoku array.
+     * @param digits Sudoku board digits.
+     */
+    public void copyFrom(byte[] digits) {
+        if (digits.length != SPACES) {
+            throw new IllegalArgumentException("digits array has bad length");
+        }
+
+        reset();
+
+        for (int ci = 0; ci < SPACES; ci++) {
+            // if (checkNonzeroDigit(digits[ci])) {
             int d = digits[ci];
             if (d > 0 && d <= DIGITS) {
                 setDigit(ci, d);
@@ -1205,11 +1188,30 @@ public class Sudoku {
     }
 
     /**
+     * Reduces candidate values across the board using constraints
+     * of set cells. Does not recurse. Does not set digits if a single
+     * candidate remains.
+     */
+    public void reduceCandidates() {
+        for (int ci = 0; ci < SPACES; ci++) reduceCandidates(ci);
+    }
+
+    /**
+     * Reduces candidate values for each neighboring cell to the on given,
+     * @param ci Cell index.
+     */
+    public void reduceNeighborCandidates(int ci) {
+        for (int ni : CELL_NEIGHBORS[ci]) {
+            reduceCandidates(ni);
+        }
+    }
+
+    /**
      * Attempts to reduce the candidates of the specified cell only.
      * Does not recurse.
      * @param ci Cell index.
      */
-    void reduceCandidates(int ci) {
+    public void reduceCandidates(int ci) {
         if (digits[ci] > 0 || isDigit(candidates[ci])) return;
 
         candidates[ci] &= ~cellConstraints(ci);
@@ -1278,18 +1280,18 @@ public class Sudoku {
      * @param sieve Solution's sieve. Generated and seeded with dc2 if null.
      * @return A new Sudoku puzzle.
      */
-    public static Sudoku generatePalindromePuzzle(int numClues, Sudoku solution, SudokuSieve sieve) {
+    public static Sudoku generatePalindromePuzzle(int numClues, Sudoku solution, Sieve sieve) {
         // TODO Should this throw an exception or return null?
         if (numClues < MIN_CLUES) {
             return null;
         }
 
         solution = (solution == null) ? Sudoku.generateConfig() : solution;
-        sieve = (sieve == null) ? new SudokuSieve(solution) : sieve;
+        sieve = (sieve == null) ? new Sieve(solution) : sieve;
         int initSieveSize = sieve.size();
 
         Sudoku puzzle = null;
-        SudokuMask mask = new SudokuMask();
+        Mask mask = new Mask();
         if (numClues < 27) {
             sieve.seed(2);
         }
@@ -1347,7 +1349,7 @@ public class Sudoku {
     /**
      * Generates a puzzle within the given parameters, using this instance as the solution grid.
      * @param clues Desired number of clues on the generated puzzle.
-     * @param sieve A list of SudokuMask to use as a sieve of unavoidable sets.
+     * @param sieve A list of Mask to use as a sieve of unavoidable sets.
      * @param difficulty 0: ignore, 1: easy, 2: medium, 3: hard.
      * @param timeoutMs Amount of system time(ms) to spend generating. 0 for no limit.
      * @return A new Sudoku puzzle instance. May return null if timeoutMs is exceeded or
@@ -1355,7 +1357,7 @@ public class Sudoku {
      */
     public Sudoku generatePuzzle(
         int clues,
-        SudokuSieve sieve,
+        Sieve sieve,
         int difficulty,
         long timeoutMs
     ) {
@@ -1367,7 +1369,7 @@ public class Sudoku {
      * If numClues is less than the minimum 17, returns null.
      * @param grid (Optional) The solution. If provided, must be full and valid.
      * @param clues Desired number of clues on the generated puzzle.
-     * @param sieve A list of SudokuMask to use as a sieve of unavoidable sets.
+     * @param sieve A list of Mask to use as a sieve of unavoidable sets.
      * @param difficulty 0: ignore, 1: easy, 2: medium, 3: hard.
      * @param timeoutMs Amount of system time(ms) to spend generating. 0 for no limit.
      * @return A new Sudoku puzzle instance; or null if the time limit is exceeded.
@@ -1379,7 +1381,7 @@ public class Sudoku {
     public static Sudoku generatePuzzle(
         Sudoku grid,
         int clues,
-        SudokuSieve sieve,
+        Sieve sieve,
         int difficulty,
         long timeoutMs
     ) {
@@ -1396,18 +1398,19 @@ public class Sudoku {
         if (difficulty < 0 || difficulty > 3)
             throw new IllegalArgumentException(String.format("Invalid difficulty (%d); expected 0 <= difficulty <= 4", difficulty));
         if (sieve == null)
-            sieve = new SudokuSieve(grid);
+            sieve = new Sieve(grid);
 
-        final SudokuSieve _sieve = sieve;
+        final Sieve _sieve = sieve;
         ThreadLocalRandom rand = ThreadLocalRandom.current();
         long start = System.currentTimeMillis();
         // const FULLMASK = (1n << BigInt(SPACES)) - 1n;
-        // SudokuMask FULLMASK = SudokuMask.full();
+        // Mask FULLMASK = Mask.full();
         int maskFails = 0;
         int puzzleCheckFails = 0;
         int putBacks = 0;
-        SudokuMask mask = SudokuMask.full();
+        Mask mask = Mask.full();
         List<Integer> remaining = ArraysUtil.rangeList(SPACES);
+        /** Cells removed from the solution. */
         ArrayList<Integer> removed = new ArrayList<>();
         int[] indices = ArraysUtil.shuffle(ArraysUtil.range(SPACES));
         int choices = 0;
@@ -1455,7 +1458,7 @@ public class Sudoku {
                         });
                         Main.runWithThreads(seedWork);
                     } else if (puzzleCheckFails > 10_000 && _sieve.size() < 10_000) {
-                        _sieve.searchForUAs(new SudokuMask(mask).flip());
+                        _sieve.searchForUAs(new Mask(mask).flip());
                     }
 
                     mask.setBit(choice);
@@ -1956,13 +1959,13 @@ public class Sudoku {
     }
 
     /**
-     * Builds a new SudokuMask where bits are set for each digit on this sudoku.
-     * @return A new SudokuMask.
+     * Builds a new Mask where bits are set for each digit on this sudoku.
+     * @return A new Mask.
      */
-    public SudokuMask getMask() {
-        if (isFull()) return SudokuMask.full();
-        if (isEmpty()) return new SudokuMask();
-        SudokuMask result = new SudokuMask();
+    public Mask getMask() {
+        if (isFull()) return Mask.full();
+        if (isEmpty()) return new Mask();
+        Mask result = new Mask();
         for (int ci = 0; ci < SPACES; ci++) {
             if (digits[ci] > 0) {
                 result.setBit(ci);
@@ -1972,13 +1975,13 @@ public class Sudoku {
     }
 
     /**
-     * Creates a SudokuMask with bits set for each digit included in the given
+     * Creates a Mask with bits set for each digit included in the given
      * <code>encoded</code> value.
      * @param encoded 9-bit encoded value representing multiple digits.
-     * @return A new SudokuMask with bits set for select digits on the board.
+     * @return A new Mask with bits set for select digits on the board.
      */
-    public SudokuMask maskForDigits(int encoded) {
-        SudokuMask result = new SudokuMask();
+    public Mask maskForDigits(int encoded) {
+        Mask result = new Mask();
         for (int ci = 0; ci < SPACES; ci++) {
             if ((candidates[ci] & encoded) > 0) {
                 result = result.setBit(ci);
@@ -1994,15 +1997,15 @@ public class Sudoku {
      * <br><br>Example, <code>c:b:8:8:5:c::1a</code> (Whereas uncompressed would read <code>c::b::8::8::5::c::::1a</code>).
      * <br><br>Otherwise, <code>level</code> has no other effect.
      * @param level When <code>2</code>, indicates the hash should be compressed.
-     * @param sieve A populated SudokuSieve.
+     * @param sieve A populated Sieve.
      * @return A hash string.
      */
-    private static String fpFromSieve(int level, SudokuSieve sieve) {
+    private static String fpFromSieve(int level, Sieve sieve) {
         // Track the maximum number of cells used by any unavoidable set
         // int minNumCells = SPACES;
         int maxNumCells = 0;
         int[] itemCountByNumCells = new int[SPACES];
-        for (SudokuMask ua : sieve.items()) {
+        for (Mask ua : sieve.items()) {
             int numCells = ua.bitCount();
             itemCountByNumCells[numCells]++;
             // if (numCells < minNumCells) minNumCells = numCells;
@@ -2040,7 +2043,7 @@ public class Sudoku {
      * @throws IllegalArgumentException if this grid is not solved.
      */
     private String dc(int level) {
-        SudokuSieve sieve = new SudokuSieve(this);
+        Sieve sieve = new Sieve(this);
         List<Runnable> seedWork = new ArrayList<>();
         sieve.digitCombos(level).forEach(mask -> {
             seedWork.add(() -> sieve.searchForUAs(mask));
@@ -2123,7 +2126,7 @@ public class Sudoku {
      * @throws IllegalArgumentException if this grid is not solved.
      */
     public String dc(int level, int numThreads) {
-        SudokuSieve sieve = new SudokuSieve(this);
+        Sieve sieve = new Sieve(this);
         List<Runnable> seedWork = new ArrayList<>();
         sieve.digitCombos(level).forEach(mask -> {
             seedWork.add(() -> sieve.searchForUAs(mask));
@@ -2145,7 +2148,7 @@ public class Sudoku {
      * @throws IllegalArgumentException if this grid is not solved.
      */
     public String fp(int level, int numThreads) {
-        SudokuSieve sieve = new SudokuSieve(this);
+        Sieve sieve = new Sieve(this);
         List<Runnable> seedWork = new ArrayList<>();
         sieve.fullPrintCombos(level).forEach(mask -> {
             seedWork.add(() -> sieve.searchForUAs(mask));
@@ -2412,7 +2415,7 @@ public class Sudoku {
      * @param mask A mask indicating which digits to keep in the result.
      * @return A new Sudoku with filtered board values.
      */
-    public Sudoku filter(SudokuMask mask) {
+    public Sudoku filter(Mask mask) {
         Sudoku result = new Sudoku();
         for (int ci = 0; ci < SPACES; ci++) {
             if (mask.testBit(ci) && digits[ci] > 0) {
@@ -2427,7 +2430,7 @@ public class Sudoku {
      * @param mask A mask indicating which digits to keep in the result.
      * @return A new Sudoku with filtered board values.
      */
-    public String filterStr(SudokuMask mask) {
+    public String filterStr(Mask mask) {
         char[] strb = new char[SPACES];
         for (int ci = 0; ci < SPACES; ci++) {
             strb[ci] = (mask.testBit(ci) && digits[ci] > 0) ? (char)('0' + digits[ci]) : '.';
@@ -2438,10 +2441,10 @@ public class Sudoku {
     /**
      * Gets a mask indicating differences between this sudoku and the one given.
      * @param other Another sudoku.
-     * @return A new SudokuMask where bits set indicate a difference between boards.
+     * @return A new Mask where bits set indicate a difference between boards.
      */
-    public SudokuMask diffMask(Sudoku other) {
-        SudokuMask result = new SudokuMask();
+    public Mask diffMask(Sudoku other) {
+        Mask result = new Mask();
         for (int i = 0; i < SPACES; i++) {
             if (digits[i] != other.digits[i]) {
                result.setBit(i);
@@ -2534,11 +2537,11 @@ public class Sudoku {
      * or -1 if no empty cells exist.
      * Prioritizes empty cells with the fewest number of candidates. If multiple cells
      * have the fewest number of candidates, chooses one of them at random.
-     * @param mask SudokuMask providing the cells available to be picked,
+     * @param mask Mask providing the cells available to be picked,
      * as indicated by the bits set.
      * @return Index of an empty cell, or -1 if no empty cells exist.
      */
-    public int pickEmptyCellFromMask(SudokuMask mask) {
+    public int pickEmptyCellFromMask(Mask mask) {
         if (numEmptyCells == 0) return -1;
 
         int min = DIGITS + 1;
@@ -2627,19 +2630,14 @@ public class Sudoku {
 
     /**
      * Builds a byte array representation of this sudoku.
-     * For use with <code>new Sudoku(bytesArr)</code>.
-     * @return A 41-length byte array containing this sudoku's digit information.
+     * For use with <code>new Sudoku(byte[])</code>.
+     * @return A 81-length byte array of this sudoku's digits.
      */
     public byte[] toByteArray() {
-        if (numEmptyCells == SPACES) return new byte[41];
-
-        int len = 41;
-        byte[] result = new byte[len];
-        for (int i = 0; i < len - 1; i++) {
-            result[i] = (byte)( ((digits[i*2] & 0xf) << 4) + (digits[i*2 + 1] & 0xf) );
+        byte[] bytes = new byte[SPACES];
+        for (int i = 0; i < SPACES; i++) {
+            bytes[i] = (byte)digits[i];
         }
-        result[40] = (byte)( ((digits[80] & 0xf) << 4) + 0xf );
-
-        return result;
+        return bytes;
     }
 }

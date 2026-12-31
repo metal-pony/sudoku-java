@@ -4,7 +4,9 @@ import java.math.BigInteger;
 import java.util.ArrayList;
 import java.util.Arrays;
 import java.util.Comparator;
+import java.util.HashMap;
 import java.util.List;
+import java.util.Map;
 import java.util.concurrent.ThreadLocalRandom;
 
 import static io.github.metal_pony.sudoku.Constants.*;
@@ -15,30 +17,30 @@ import io.github.metal_pony.sudoku.util.StringsUtil;
 /**
  * A fixed-sized (81) bitset used to represent a set of cells of a sudoku board.
  *
- * SudokuMask is well-suited to represent unavoidable sets. Because of the bitwise
+ * Mask is well-suited to represent unavoidable sets. Because of the bitwise
  * implementation, provides performant operations for hitting-set searches, namely
  * via `intersects(other)`.
  */
-public class SudokuMask implements Comparable<SudokuMask>, Comparator<SudokuMask> {
-    /** Number of bytes used to store SudokuMask data.*/
+public class Mask implements Comparable<Mask>, Comparator<Mask> {
+    /** Number of bytes used to store Mask data.*/
     public static final int NUM_BYTES = 11;
 
     /** Cache of individual cell masks.*/
-    public static final SudokuMask[] CELL_MASKS = new SudokuMask[SPACES];
+    public static final Mask[] CELL_MASKS = new Mask[SPACES];
     /** Cache of row masks.*/
-    public static final SudokuMask[] ROW_MASKS = new SudokuMask[SPACES];
+    public static final Mask[] ROW_MASKS = new Mask[SPACES];
     /** Cache of column masks.*/
-    public static final SudokuMask[] COL_MASKS = new SudokuMask[SPACES];
+    public static final Mask[] COL_MASKS = new Mask[SPACES];
     /** Cache of region masks.*/
-    public static final SudokuMask[] REGION_MASKS = new SudokuMask[SPACES];
+    public static final Mask[] REGION_MASKS = new Mask[SPACES];
     static {
         for (int i = 0; i < DIGITS; i++) {
-            ROW_MASKS[i] = new SudokuMask();
-            COL_MASKS[i] = new SudokuMask();
-            REGION_MASKS[i] = new SudokuMask();
+            ROW_MASKS[i] = new Mask();
+            COL_MASKS[i] = new Mask();
+            REGION_MASKS[i] = new Mask();
         }
         for (int ci = 0; ci < SPACES; ci++) {
-            CELL_MASKS[ci] = new SudokuMask();
+            CELL_MASKS[ci] = new Mask();
             CELL_MASKS[ci].setBit(ci);
             ROW_MASKS[Sudoku.cellRow(ci)].setBit(ci);
             COL_MASKS[Sudoku.cellCol(ci)].setBit(ci);
@@ -79,11 +81,11 @@ public class SudokuMask implements Comparable<SudokuMask>, Comparator<SudokuMask
     }
 
     /**
-     * Returns a new SudokuMask with all bits set.
-     * @return A new, full SudokuMask.
+     * Returns a new Mask with all bits set.
+     * @return A new, full Mask.
      */
-    public static SudokuMask full() {
-        SudokuMask mask = new SudokuMask();
+    public static Mask full() {
+        Mask mask = new Mask();
         mask.bitsSet = SPACES;
         mask.bytes[0] = (byte)1;
         for (int i = 1; i < NUM_BYTES; i++) {
@@ -93,16 +95,16 @@ public class SudokuMask implements Comparable<SudokuMask>, Comparator<SudokuMask
     }
 
     /**
-     * Returns a new SudokuMask with the given number of bits set at random.
+     * Returns a new Mask with the given number of bits set at random.
      * @param bitCount Number of bits to set.
-     * @return A new SudokuMask with bits randomly set.
+     * @return A new Mask with bits randomly set.
      * @throws RangeException If bitCount is negative or greater than 81.
      */
-    public static SudokuMask random(int bitCount) {
+    public static Mask random(int bitCount) {
         if (bitCount < 0 || bitCount > SPACES) throw new RangeException(bitCount);
-        if (bitCount <= 0) return new SudokuMask();
+        if (bitCount <= 0) return new Mask();
         if (bitCount >= SPACES) return full();
-        SudokuMask mask = new SudokuMask();
+        Mask mask = new Mask();
         int[] arr = ArraysUtil.shuffle(ArraysUtil.range(SPACES));
         for (int i = 0; i < bitCount; i++) {
             mask.setBit(arr[i]);
@@ -116,66 +118,61 @@ public class SudokuMask implements Comparable<SudokuMask>, Comparator<SudokuMask
     int bitsSet;
 
     /**
-     * Creates a new SudokuMask from the given sudoku string.
-     * Non-digit and '0' characters translate to unset bits.
-     * @param sudokuStr String data used for initialization.
+     * Creates a new Mask from the given string.
+     * The string can either represent a sudoku grid (length 81),
+     * or a BigInteger in decimal or hexadecimal (when prefixed with "0x").
+     * Note for sudoku strings: Non-digit characters are translated as unset bits.
+     * @param str String data used for initialization.
      * @throws LengthException If the string length is not 81.
      */
-    public SudokuMask(String sudokuStr) {
-        this(sudokuStr.toCharArray());
+    public Mask(String str) {
+        this();
+        if (str.length() > SPACES) throw new LengthException();
+        if (str.length() == SPACES) {
+            set(str.toCharArray());
+        } else {
+            set(str.startsWith("0x") ?
+                new BigInteger(str.substring(2), 16) :
+                new BigInteger(str)
+            );
+        }
     }
 
     /**
-     * Creates a new SudokuMask from the given values.
+     * Creates a new Mask from the given values.
      * Non-digit and '0' characters translate to unset bits.
      * @param vals Character data used for initialization.
      * @throws LengthException If the array length is not 81.
      */
-    public SudokuMask(char[] vals) {
+    public Mask(char[] vals) {
         this();
-        setFromCharArr(vals);
+        set(vals);
     }
 
     /**
-     * Creates a new blank SudokuMask.
+     * Creates a new blank Mask.
      */
-    public SudokuMask() {
+    public Mask() {
         this.bytes = new byte[NUM_BYTES];
         this.bitsSet = 0;
     }
 
     /**
-     * Creates a new SudokuMask as a copy of the one given.
-     * @param other The SudokuMask to copy.
+     * Creates a new Mask as a copy of the one given.
+     * @param other The Mask to copy.
      */
-    public SudokuMask(SudokuMask other) {
+    public Mask(Mask other) {
         this();
-        System.arraycopy(other.bytes, 0, bytes, 0, 11);
-        this.bitsSet = other.bitsSet;
+        set(other);
     }
 
     /**
-     * Creates a new SudokuMask using the bytes from the given BigInteger.
-     * If <code>big</code> has more than 11 bytes, an error is thrown.
-     * <code>big</code> with fewer than 11 bytes is valid, indicating that
-     * the remaining bits are unset.
+     * Creates a new Mask using the bytes from the given BigInteger.
      * @param big BigInteger used to map the mask bits.
      */
-    public SudokuMask(BigInteger big) {
+    public Mask(BigInteger big) {
         this();
-        byte[] bigBytes = big.toByteArray();
-        final int len = bigBytes.length;
-        if (len > NUM_BYTES) {
-            throw new IllegalArgumentException(
-                String.format("bigint too large (%d bytes)", len)
-            );
-        }
-        if (len == NUM_BYTES) bigBytes[0] &= (byte)1;
-        int offset = NUM_BYTES - len;
-        for (int i = 0; i < len; i++) {
-            bytes[i + offset] = bigBytes[i];
-            bitsSet += Integer.bitCount(Byte.toUnsignedInt(bigBytes[i]));
-        }
+        set(big);
     }
 
     /**
@@ -183,9 +180,12 @@ public class SudokuMask implements Comparable<SudokuMask>, Comparator<SudokuMask
      * Nonzero digit characters will be mapped to set bits; all other characters
      * will be mapped to bits unset.
      * @param arr Character array to map data from.
+     * @return This Mask for convenience.
      */
-    private void setFromCharArr(char[] arr) {
+    public Mask set(char[] arr) {
         if (arr == null || arr.length != SPACES) throw new LengthException();
+        this.bitsSet = 0;
+        Arrays.fill(this.bytes, (byte)0);
         for (int i = 0; i < SPACES; i++) {
             if (arr[i] > '0' && arr[i] <= '9') {
                 this.bitsSet++;
@@ -194,6 +194,45 @@ public class SudokuMask implements Comparable<SudokuMask>, Comparator<SudokuMask
                 this.bytes[bsi] |= (byte)(128 >>> bi);
             }
         }
+        return this;
+    }
+
+    /**
+     * Maps the bytes in the given BigInteger to this mask.
+     * If <code>big</code> has more than 11 bytes, an error is thrown.
+     * <code>big</code> with fewer than 11 bytes is valid, indicating that
+     * the remaining bits are unset.
+     * @param big BigInteger used to map the mask bits.
+     * @return This Mask for convenience.
+     */
+    public Mask set(BigInteger big) {
+        byte[] bigBytes = big.toByteArray();
+        final int len = bigBytes.length;
+        if (len > NUM_BYTES) {
+            throw new IllegalArgumentException(
+                String.format("bigint too large (%d bytes)", len)
+            );
+        }
+        this.bitsSet = 0;
+        Arrays.fill(this.bytes, (byte)0);
+        if (len == NUM_BYTES) bigBytes[0] &= (byte)1;
+        int offset = NUM_BYTES - len;
+        for (int i = 0; i < len; i++) {
+            bytes[i + offset] = bigBytes[i];
+            bitsSet += Integer.bitCount(Byte.toUnsignedInt(bigBytes[i]));
+        }
+        return this;
+    }
+
+    /**
+     * Copies the given Mask data into this mask.
+     * @param other Mask to map data from.
+     * @return This Mask for convenience.
+     */
+    public Mask set(Mask other) {
+        System.arraycopy(other.bytes, 0, bytes, 0, 11);
+        this.bitsSet = other.bitsSet;
+        return this;
     }
 
     /**
@@ -207,7 +246,7 @@ public class SudokuMask implements Comparable<SudokuMask>, Comparator<SudokuMask
     }
 
     /**
-     * Gets a BigInteger representation of this SudokuMask.
+     * Gets a BigInteger representation of this Mask.
      * @return New BigInteger containing this mask's data.
      */
     public BigInteger toBigInt() {
@@ -237,9 +276,9 @@ public class SudokuMask implements Comparable<SudokuMask>, Comparator<SudokuMask
     /**
      * Sets the bit at the given index.
      * @param bit Index of the bit to set. Aka sudoku cell index.
-     * @return This SudokuMask for convenience.
+     * @return This Mask for convenience.
      */
-    public SudokuMask setBit(int bit) {
+    public Mask setBit(int bit) {
         if (bit < 0 || bit >= SPACES) throw new RangeException(bit);
         if (!testBit(bit)) {
             bitsSet++;
@@ -253,9 +292,9 @@ public class SudokuMask implements Comparable<SudokuMask>, Comparator<SudokuMask
     /**
      * Behaves like a bitwise OR. Any bits set in the given mask will be set in this one.
      * @param other The other mask to combine into this one.
-     * @return This SudokuMask for convenience.
+     * @return This Mask for convenience.
      */
-    public SudokuMask add(SudokuMask other) {
+    public Mask add(Mask other) {
         bitsSet = 0;
         for (int i = 0; i < NUM_BYTES; i++) {
             bytes[i] |= other.bytes[i];
@@ -267,9 +306,9 @@ public class SudokuMask implements Comparable<SudokuMask>, Comparator<SudokuMask
     /**
      * Any bits set in the given mask will be unset in this one.
      * @param other The other mask to combine into this one.
-     * @return This SudokuMask for convenience.
+     * @return This Mask for convenience.
      */
-    public SudokuMask subtract(SudokuMask other) {
+    public Mask subtract(Mask other) {
         bitsSet = 0;
         for (int i = 0; i < NUM_BYTES; i++) {
             bytes[i] &= (byte)~other.bytes[i];
@@ -281,9 +320,9 @@ public class SudokuMask implements Comparable<SudokuMask>, Comparator<SudokuMask
     /**
      * Unsets the bit at the given index.
      * @param bit Index of the bit to unset. Aka sudoku cell index.
-     * @return This SudokuMask for convenience.
+     * @return This Mask for convenience.
      */
-    public SudokuMask unsetBit(int bit) {
+    public Mask unsetBit(int bit) {
         if (bit < 0 || bit >= SPACES) throw new RangeException(bit);
         if (testBit(bit)) {
             bitsSet--;
@@ -297,9 +336,9 @@ public class SudokuMask implements Comparable<SudokuMask>, Comparator<SudokuMask
     /**
      * Flips the bit at the given index.
      * @param bit Index of the bit to flip. Aka sudoku cell index.
-     * @return  This SudokuMask for convenience.
+     * @return  This Mask for convenience.
      */
-    public SudokuMask flipBit(int bit) {
+    public Mask flipBit(int bit) {
         if (bit < 0 || bit >= SPACES) throw new RangeException(bit);
         if (testBit(bit)) {
             unsetBit(bit);
@@ -311,9 +350,9 @@ public class SudokuMask implements Comparable<SudokuMask>, Comparator<SudokuMask
 
     /**
      * Flips all bits.
-     * @return This SudokuMask for convenience.
+     * @return This Mask for convenience.
      */
-    public SudokuMask flip() {
+    public Mask flip() {
         for (int i = 0; i < NUM_BYTES; i++) {
             bytes[i] = (byte)~bytes[i];
         }
@@ -327,10 +366,10 @@ public class SudokuMask implements Comparable<SudokuMask>, Comparator<SudokuMask
      * Checks whether this mask and the given mask have any set bits in common.
      *
      * If either have no bits set, this returns false.
-     * @param other The other SudokuMask to compare bits.
+     * @param other The other Mask to compare bits.
      * @return True if this and `other` have any set bits in common; otherwise false.
      */
-    public boolean intersects(SudokuMask other) {
+    public boolean intersects(Mask other) {
         if (other == null) return false;
         if (bitsSet == 0 || other.bitsSet == 0) return false;
         for (int i = 0; i < NUM_BYTES; i++) {
@@ -343,10 +382,10 @@ public class SudokuMask implements Comparable<SudokuMask>, Comparator<SudokuMask
      * Checks whether this mask has all the set bits of the given mask.
      *
      * If either have no bits set, this returns false.
-     * @param other The other SudokuMask to compare bits.
+     * @param other The other Mask to compare bits.
      * @return True if this has all the set bits of `other`; otherwise false.
      */
-    public boolean hasBitsSet(SudokuMask other) {
+    public boolean hasBitsSet(Mask other) {
         if (other == null) return false;
         if (bitsSet == 0 || other.bitsSet == 0) return false;
         for (int i = 0; i < NUM_BYTES; i++) {
@@ -400,15 +439,32 @@ public class SudokuMask implements Comparable<SudokuMask>, Comparator<SudokuMask
         return result;
     }
 
+    private static Map<Mask, int[]> indicesCache = new HashMap<>();
+
     /**
-     * Splits this mask into an array of SudokuMask components, each containing a single bit set.
-     * @return An array of SudokuMask components, each with one bit set.
+     * Gets the array of set bit indices from cache, or creates a new array and caches it.
+     * @return An array of set bit indices.
      */
-    public SudokuMask[] split() {
-        SudokuMask[] components = new SudokuMask[bitsSet];
+    public int[] toIndicesCached() {
+        synchronized (Mask.class) {
+            int[] mbrs = indicesCache.get(this);
+            if (mbrs == null) {
+                mbrs = ArraysUtil.shuffle(toIndices());
+                indicesCache.put(new Mask(this), mbrs);
+            }
+            return mbrs;
+        }
+    }
+
+    /**
+     * Splits this mask into an array of Mask components, each containing a single bit set.
+     * @return An array of Mask components, each with one bit set.
+     */
+    public Mask[] split() {
+        Mask[] components = new Mask[bitsSet];
         for (int bit = 0, i = 0; bit < SPACES; bit++) {
             if (testBit(bit)) {
-                components[i++] = new SudokuMask().setBit(bit);
+                components[i++] = new Mask().setBit(bit);
             }
         }
         return components;
@@ -416,9 +472,9 @@ public class SudokuMask implements Comparable<SudokuMask>, Comparator<SudokuMask
 
     @Override
     public boolean equals(Object obj) {
-        if (obj == null || !(obj instanceof SudokuMask)) return false;
+        if (obj == null || !(obj instanceof Mask)) return false;
         if (this == obj) return true;
-        SudokuMask _obj = (SudokuMask) obj;
+        Mask _obj = (Mask) obj;
         if (bitsSet != _obj.bitsSet) return false;
         return Arrays.equals(bytes, _obj.bytes);
     }
@@ -429,22 +485,22 @@ public class SudokuMask implements Comparable<SudokuMask>, Comparator<SudokuMask
     }
 
     @Override
-    public int compareTo(SudokuMask o) {
+    public int compareTo(Mask o) {
         return Arrays.compareUnsigned(bytes, o.bytes);
     }
 
     @Override
-    public int compare(SudokuMask o1, SudokuMask o2) {
+    public int compare(Mask o1, Mask o2) {
         return o1.compareTo(o2);
     }
 
-    private static List<SudokuMask> primeSieve = new ArrayList<>(){{
-        SudokuMask[] rowMasks = new SudokuMask[DIGITS];
-        SudokuMask[] colMasks = new SudokuMask[DIGITS];
+    private static List<Mask> primeSieve = new ArrayList<>(){{
+        Mask[] rowMasks = new Mask[DIGITS];
+        Mask[] colMasks = new Mask[DIGITS];
 
         for (int i = 0; i < DIGITS; i++) {
-            rowMasks[i] = new SudokuMask();
-            colMasks[i] = new SudokuMask();
+            rowMasks[i] = new Mask();
+            colMasks[i] = new Mask();
         }
 
         for (int ci = 0; ci < SPACES; ci++) {
@@ -453,13 +509,13 @@ public class SudokuMask implements Comparable<SudokuMask>, Comparator<SudokuMask
         }
 
         for (int k = 0; k < 3; k++) {
-            add(new SudokuMask(rowMasks[3*k]).add(rowMasks[3*k + 1]));
-            add(new SudokuMask(rowMasks[3*k]).add(rowMasks[3*k + 2]));
-            add(new SudokuMask(rowMasks[3*k + 1]).add(rowMasks[3*k + 2]));
+            add(new Mask(rowMasks[3*k]).add(rowMasks[3*k + 1]));
+            add(new Mask(rowMasks[3*k]).add(rowMasks[3*k + 2]));
+            add(new Mask(rowMasks[3*k + 1]).add(rowMasks[3*k + 2]));
 
-            add(new SudokuMask(colMasks[3*k]).add(colMasks[3*k + 1]));
-            add(new SudokuMask(colMasks[3*k]).add(colMasks[3*k + 2]));
-            add(new SudokuMask(colMasks[3*k + 1]).add(colMasks[3*k + 2]));
+            add(new Mask(colMasks[3*k]).add(colMasks[3*k + 1]));
+            add(new Mask(colMasks[3*k]).add(colMasks[3*k + 2]));
+            add(new Mask(colMasks[3*k + 1]).add(colMasks[3*k + 2]));
         }
     }};
 
@@ -469,8 +525,8 @@ public class SudokuMask implements Comparable<SudokuMask>, Comparator<SudokuMask
      * @param mask Mask to check.
      * @return True if the mask satisfies the prime sieve; otherwise false.
      */
-    public static boolean satisfiesPrimeSieve(SudokuMask mask) {
-        for (SudokuMask item : primeSieve) {
+    public static boolean satisfiesPrimeSieve(Mask mask) {
+        for (Mask item : primeSieve) {
             if (!item.intersects(mask)) {
                 return false;
             }
@@ -486,7 +542,7 @@ public class SudokuMask implements Comparable<SudokuMask>, Comparator<SudokuMask
      * @return -1 if the prime sieve is satisfied; otherwise the index
      * of the non-overlapping item.
      */
-    public static int satisfiesPrimeSieveInt(SudokuMask mask) {
+    public static int satisfiesPrimeSieveInt(Mask mask) {
 		for (int i = 0; i < primeSieve.size(); i++) {
 			if (!primeSieve.get(i).intersects(mask)) {
 				return i;
@@ -501,7 +557,7 @@ public class SudokuMask implements Comparable<SudokuMask>, Comparator<SudokuMask
      * @param bitCount [6 .. 81] Total number of bits to be set in the palindrome.
      * @return A randomly generated palindrome mask.
      */
-    public SudokuMask randomPalindrome(int bitCount) {
+    public Mask randomPalindrome(int bitCount) {
         if (bitCount < 6 || bitCount > SPACES) throw new RangeException(bitCount);
         int k = bitCount / 2;
         long nck = Counting.NChooseKLong(40, k);

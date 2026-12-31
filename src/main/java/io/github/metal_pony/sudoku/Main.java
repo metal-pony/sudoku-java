@@ -34,12 +34,12 @@ public class Main {
 
   /**
    * Builds a Gson instance with TypeAdapters for handling Sudoku,
-   * SudokuMask, SudokuSieve, SieveSearcher de/serialization.
+   * Mask, Sieve, SieveSearcher de/serialization.
    * @return A new Gson instance.
    */
   public static Gson buildGsonForSudoku() {
     GsonBuilder gsonBuilder = new GsonBuilder();
-    gsonBuilder.registerTypeAdapter(SudokuSieve.class, new SudokuSieveJsonAdapter());
+    gsonBuilder.registerTypeAdapter(Sieve.class, new SieveJsonAdapter());
     gsonBuilder.setStrictness(Strictness.STRICT);
     gsonBuilder.setFormattingStyle(FormattingStyle.PRETTY);
     return gsonBuilder.create();
@@ -220,17 +220,17 @@ public class Main {
     //   throw new IllegalArgumentException("clues out of range");
     // }
 
-    // Generate a random palindrome SudokuMask that satisfies the prime sieve.
+    // Generate a random palindrome Mask that satisfies the prime sieve.
 
     long paliGenTimeStart = System.currentTimeMillis();
-    SudokuMask paliMask = new SudokuMask();
+    Mask paliMask = new Mask();
     final int k = clues / 2;
     final long nck = Counting.NChooseKLong(40, k);
     long r = 0L;
     do {
       r = ThreadLocalRandom.current().nextLong(nck);
       paliMask.palindrome(clues, r);
-    } while (!SudokuMask.satisfiesPrimeSieve(paliMask));
+    } while (!Mask.satisfiesPrimeSieve(paliMask));
     long paliGenTimeEnd = System.currentTimeMillis();
     printf(
       """

@@ -86,7 +86,7 @@ Sudoku puzzle = Sudoku.generatePalindromePuzzle(24);
 // . . . | . . 7 | . . 2
 
 // Generate puzzles using a mask
-SudokuMask mask = new SudokuMask("...........11.11...1..1..1.1...1...11.......1.1.....1...1...1.....1.1...1...1...1");
+Mask mask = new Mask("...........11.11...1..1..1.1...1...11.......1.1.....1...1...1.....1.1...1...1...1");
 Sudoku.searchForPuzzles(mask, puzzle -> {
   // callback when a puzzle is found
   println(puzzle.toMedString());

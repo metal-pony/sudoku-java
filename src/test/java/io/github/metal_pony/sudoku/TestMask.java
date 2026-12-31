@@ -13,11 +13,11 @@ import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Nested;
 import org.junit.jupiter.api.Test;
 
-import io.github.metal_pony.sudoku.SudokuMask.LengthException;
-import io.github.metal_pony.sudoku.SudokuMask.RangeException;
+import io.github.metal_pony.sudoku.Mask.LengthException;
+import io.github.metal_pony.sudoku.Mask.RangeException;
 
-public class TestSudokuMask {
-    SudokuMask mask;
+public class TestMask {
+    Mask mask;
     Random rand = new Random();
 
     // bit string -> bits count
@@ -92,18 +92,18 @@ public class TestSudokuMask {
 
     @BeforeEach
     void before() {
-        mask = new SudokuMask();
+        mask = new Mask();
     }
 
     @Nested
     class Static {
         @Test
         void full_returnsFullMask() {
-            mask = SudokuMask.full();
+            mask = Mask.full();
             assertEquals(81, mask.bitCount());
             assertEquals("1".repeat(81), mask.toString());
-            assertEquals(SudokuMask.full(), mask); // via Object.equals(obj)
-            assertEquals(SudokuMask.full().hashCode(), mask.hashCode());
+            assertEquals(Mask.full(), mask); // via Object.equals(obj)
+            assertEquals(Mask.full().hashCode(), mask.hashCode());
         }
 
         @Test
@@ -112,26 +112,26 @@ public class TestSudokuMask {
             for (int bitCount = -1; bitCount > -100; bitCount--) {
                 final int _bitCount = bitCount;
                 assertThrows(RangeException.class, () -> {
-                    SudokuMask.random(_bitCount);
+                    Mask.random(_bitCount);
                 });
             }
             // Too large
             for (int bitCount = 82; bitCount > 200; bitCount++) {
                 final int _bitCount = bitCount;
                 assertThrows(RangeException.class, () -> {
-                    SudokuMask.random(_bitCount);
+                    Mask.random(_bitCount);
                 });
             }
         }
 
         @Test
         void random_returnsMaskWithNumBitsSet() {
-            assertEquals(new SudokuMask(), SudokuMask.random(0));
-            assertEquals(SudokuMask.full(), SudokuMask.random(81));
+            assertEquals(new Mask(), Mask.random(0));
+            assertEquals(Mask.full(), Mask.random(81));
 
             for (int numBits = 0; numBits <= 81; numBits++) {
                 for (int t = 0; t < 10; t++) {
-                    mask = SudokuMask.random(numBits);
+                    mask = Mask.random(numBits);
                     assertEquals(numBits, mask.bitCount());
 
                     // For redundancy, count the 1 chars in the string
@@ -162,9 +162,9 @@ public class TestSudokuMask {
 
     @Test
     void chars_constructor() {
-        assertThrows(LengthException.class, () -> { new SudokuMask("".toCharArray()); });
-        assertThrows(LengthException.class, () -> { new SudokuMask("1".repeat(80).toCharArray()); });
-        assertThrows(LengthException.class, () -> { new SudokuMask("1".repeat(82).toCharArray()); });
+        assertThrows(LengthException.class, () -> { new Mask("".toCharArray()); });
+        assertThrows(LengthException.class, () -> { new Mask("1".repeat(80).toCharArray()); });
+        assertThrows(LengthException.class, () -> { new Mask("1".repeat(82).toCharArray()); });
 
         // Check that non-zero digit characters set bits
         char[] charArr = new char[81];
@@ -173,7 +173,7 @@ public class TestSudokuMask {
         for (int i = 0; i < 81; i++) {
             charArr[i] = '1';
             expectedBitCount++;
-            mask = new SudokuMask(charArr);
+            mask = new Mask(charArr);
             assertEquals(expectedBitCount, mask.bitCount());
             assertEquals(new String(charArr), mask.toString());
             assertTrue(mask.testBit(i));
@@ -182,18 +182,21 @@ public class TestSudokuMask {
 
     @Test
     void string_constructor() {
-        assertThrows(LengthException.class, () -> { new SudokuMask(""); });
-        assertThrows(LengthException.class, () -> { new SudokuMask("1".repeat(80)); });
-        assertThrows(LengthException.class, () -> { new SudokuMask("1".repeat(82)); });
+        // When length is > 81, throws LengthException
+        assertThrows(LengthException.class, () -> { new Mask("1".repeat(82)); });
+        assertThrows(LengthException.class, () -> { new Mask("1".repeat(83)); });
+        // When length is less than 81, it tries to adapt it to a BigInteger.
+        // An empty string would cause a NumberFormatException when passed to BigInteger constructor.
+        assertThrows(NumberFormatException.class, () -> { new Mask(""); });
 
         // Check that non-zero digit characters set bits
         char[] input = "0".repeat(81).toCharArray();
         int expectedBitCount = 0;
-        mask = new SudokuMask(new String(input));
+        mask = new Mask(new String(input));
         for (int i = 0; i < 81; i++) {
             input[i] = '1';
             expectedBitCount++;
-            mask = new SudokuMask(new String(input));
+            mask = new Mask(new String(input));
             assertEquals(expectedBitCount, mask.bitCount());
             assertEquals(new String(input), mask.toString());
             assertTrue(mask.testBit(i));
@@ -207,7 +210,7 @@ public class TestSudokuMask {
         assertTrue(mask.equals(mask));
         assertTrue(mask.hashCode() == mask.hashCode());
 
-        SudokuMask equalMask = new SudokuMask(mask.toString());
+        Mask equalMask = new Mask(mask.toString());
         // Equality both ways
         assertTrue(mask.equals(equalMask));
         assertTrue(equalMask.equals(mask));
@@ -241,7 +244,7 @@ public class TestSudokuMask {
     @Test
     void test_toString() {
         assertEquals("0".repeat(81), mask.toString());
-        assertEquals("1".repeat(81), SudokuMask.full().toString());
+        assertEquals("1".repeat(81), Mask.full().toString());
 
         char[] input = "0".repeat(81).toCharArray();
         for (int i = 0; i < 81; i++) {
@@ -254,7 +257,7 @@ public class TestSudokuMask {
     @Test
     void bitCount() {
         for (Entry<String,Integer> c : cases.entrySet()) {
-            mask = new SudokuMask(c.getKey());
+            mask = new Mask(c.getKey());
             assertEquals(c.getValue(), mask.bitCount());
         }
     }
@@ -268,7 +271,7 @@ public class TestSudokuMask {
 
         for (Entry<String,Integer> c : cases.entrySet()) {
             char[] chars = c.getKey().toCharArray();
-            mask = new SudokuMask(chars);
+            mask = new Mask(chars);
             for (int i = 0; i < 81; i++) {
                 assertEquals(chars[i] == '1', mask.testBit(i));
             }
@@ -282,10 +285,10 @@ public class TestSudokuMask {
         String expectedMask = "110011010000001010111100010111100001011101100101110100101110110110010001010101011";
         int expectedBitCount = expectedMask.replaceAll("0", "").length();
 
-        mask = new SudokuMask(originalMask);
+        mask = new Mask(originalMask);
         int originalMaskBitCount = mask.bitCount();
-        SudokuMask other = new SudokuMask(otherMask);
-        SudokuMask result;
+        Mask other = new Mask(otherMask);
+        Mask result;
 
         // mask.add returns itself, nothing should change
         result = mask.add(mask);
@@ -293,21 +296,21 @@ public class TestSudokuMask {
         assertEquals(originalMaskBitCount, mask.bitCount());
         assertEquals(originalMask, result.toString());
 
-        // mask.add(new SudokuMask()) returns itself, nothing should change
-        result = mask.add(new SudokuMask());
+        // mask.add(new Mask()) returns itself, nothing should change
+        result = mask.add(new Mask());
         assertTrue(mask == result);
         assertEquals(originalMaskBitCount, mask.bitCount());
         assertEquals(originalMask, result.toString());
 
-        // mask.add(SudokuMask.full()) returns itself, all bits are set
-        result = mask.add(SudokuMask.full());
+        // mask.add(Mask.full()) returns itself, all bits are set
+        result = mask.add(Mask.full());
         assertTrue(mask == result);
         assertEquals(81, mask.bitCount());
-        assertEquals(SudokuMask.full().toString(), result.toString());
+        assertEquals(Mask.full().toString(), result.toString());
 
         // mask.add(other) returns itself, some bits were set (+3)
         // reset mask
-        mask = new SudokuMask(originalMask);
+        mask = new Mask(originalMask);
         result = mask.add(other);
         assertTrue(mask == result);
         assertEquals(expectedBitCount, mask.bitCount());
@@ -344,7 +347,7 @@ public class TestSudokuMask {
 
         char[] expectedVals = new char[81];
         Arrays.fill(expectedVals, '1');
-        mask = SudokuMask.full();
+        mask = Mask.full();
         for (int i = 0; i < 81; i++) {
             expectedVals[i] = '0';
 
@@ -383,7 +386,7 @@ public class TestSudokuMask {
     void flip() {
         for (Entry<String,Integer> c : cases.entrySet()) {
             char[] chars = c.getKey().toCharArray();
-            mask = new SudokuMask(chars);
+            mask = new Mask(chars);
             for (int i = 0; i < 81; i++) {
                 chars[i] = chars[i] == '0' ? '1' : '0';
             }
@@ -396,8 +399,8 @@ public class TestSudokuMask {
     void intersects() {
         assertFalse(mask.intersects(null));
         // Empty never intersects
-        assertFalse(mask.intersects(new SudokuMask()));
-        assertFalse(mask.intersects(SudokuMask.full()));
+        assertFalse(mask.intersects(new Mask()));
+        assertFalse(mask.intersects(Mask.full()));
 
         // None of these intersect with one another
         String[] nonOverlapping = new String[] {
@@ -413,10 +416,10 @@ public class TestSudokuMask {
         };
 
         for (int i = 0; i < nonOverlapping.length - 1; i++) {
-            SudokuMask a = new SudokuMask(nonOverlapping[i]);
+            Mask a = new Mask(nonOverlapping[i]);
             assertTrue(a.intersects(a));
             for (int j = i + 1; j < nonOverlapping.length; j++) {
-                SudokuMask b = new SudokuMask(nonOverlapping[j]);
+                Mask b = new Mask(nonOverlapping[j]);
                 assertTrue(b.intersects(b));
                 assertFalse(a.intersects(b));
                 assertFalse(b.intersects(a));
@@ -437,18 +440,18 @@ public class TestSudokuMask {
         };
 
         for (int i = 0; i < allOverlapping.length - 1; i++) {
-            SudokuMask a = new SudokuMask(allOverlapping[i]);
+            Mask a = new Mask(allOverlapping[i]);
             assertTrue(a.intersects(a));
             for (int j = i + 1; j < allOverlapping.length; j++) {
-                SudokuMask b = new SudokuMask(allOverlapping[j]);
+                Mask b = new Mask(allOverlapping[j]);
                 assertTrue(b.intersects(b));
                 assertTrue(a.intersects(b));
                 assertTrue(b.intersects(a));
             }
         }
 
-        SudokuMask a = new SudokuMask().setBit(1);
-        SudokuMask b = new SudokuMask().setBit(1).setBit(2);
+        Mask a = new Mask().setBit(1);
+        Mask b = new Mask().setBit(1).setBit(2);
         assertTrue(a.intersects(b));
     }
 
@@ -456,9 +459,9 @@ public class TestSudokuMask {
     void hasBitsSet() {
         // Empty never has bits set
         assertFalse(mask.hasBitsSet(mask));
-        assertFalse(mask.hasBitsSet(new SudokuMask()));
-        assertFalse(mask.hasBitsSet(SudokuMask.full()));
-        assertFalse(SudokuMask.full().hasBitsSet(mask));
+        assertFalse(mask.hasBitsSet(new Mask()));
+        assertFalse(mask.hasBitsSet(Mask.full()));
+        assertFalse(Mask.full().hasBitsSet(mask));
 
         String[] falseCases = new String[] {
             "010100000000000000010001010000000000000001100000000000000000000001010000010100000",
@@ -473,10 +476,10 @@ public class TestSudokuMask {
         };
 
         for (int i = 0; i < falseCases.length - 1; i++) {
-            SudokuMask a = new SudokuMask(falseCases[i]);
+            Mask a = new Mask(falseCases[i]);
             assertTrue(a.hasBitsSet(a));
             for (int j = i + 1; j < falseCases.length; j++) {
-                SudokuMask b = new SudokuMask(falseCases[j]);
+                Mask b = new Mask(falseCases[j]);
                 assertTrue(b.hasBitsSet(b));
                 assertFalse(a.hasBitsSet(b));
                 assertFalse(b.hasBitsSet(a));
@@ -485,7 +488,7 @@ public class TestSudokuMask {
 
         mask.setBit(19);
         for (int t = 0; t < 10; t++) {
-            SudokuMask other = new SudokuMask(mask);
+            Mask other = new Mask(mask);
             for (int n = 0; n < 50; n++) {
                 other.setBit(rand.nextInt(81));
                 assertTrue(other.hasBitsSet(mask));
@@ -496,24 +499,24 @@ public class TestSudokuMask {
 
     @Test
     void testEquals_and_hash() {
-        assertTrue(new SudokuMask().equals(new SudokuMask()));
-        assertTrue(SudokuMask.full().equals(SudokuMask.full()));
-        assertEquals(new SudokuMask().hashCode(), new SudokuMask().hashCode());
-        assertEquals(SudokuMask.full().hashCode(), SudokuMask.full().hashCode());
+        assertTrue(new Mask().equals(new Mask()));
+        assertTrue(Mask.full().equals(Mask.full()));
+        assertEquals(new Mask().hashCode(), new Mask().hashCode());
+        assertEquals(Mask.full().hashCode(), Mask.full().hashCode());
 
-        assertTrue(mask.equals(new SudokuMask()));
-        assertTrue(new SudokuMask().equals(mask));
-        assertEquals(mask.hashCode(), new SudokuMask().hashCode());
+        assertTrue(mask.equals(new Mask()));
+        assertTrue(new Mask().equals(mask));
+        assertEquals(mask.hashCode(), new Mask().hashCode());
 
-        assertFalse(mask.equals(SudokuMask.full()));
-        assertFalse(SudokuMask.full().equals(mask));
-        assertNotEquals(SudokuMask.full().hashCode(), mask.hashCode());
+        assertFalse(mask.equals(Mask.full()));
+        assertFalse(Mask.full().equals(mask));
+        assertNotEquals(Mask.full().hashCode(), mask.hashCode());
 
         for (String stra : cases.keySet()) {
-            SudokuMask a = new SudokuMask(stra);
+            Mask a = new Mask(stra);
 
             for (String strb : cases.keySet()) {
-                SudokuMask b = new SudokuMask(strb);
+                Mask b = new Mask(strb);
 
                 if (stra.equals(strb)) {
                     assertTrue(a.equals(b));

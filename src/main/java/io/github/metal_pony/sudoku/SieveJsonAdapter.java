@@ -1,7 +1,6 @@
 package io.github.metal_pony.sudoku;
 
 import java.io.IOException;
-import java.math.BigInteger;
 import java.util.ArrayList;
 import java.util.List;
 
@@ -12,10 +11,10 @@ import com.google.gson.stream.JsonToken;
 import com.google.gson.stream.JsonWriter;
 
 /**
- * SudokuSieveJsonAdapter is a JSON TypeAdapter to be registered with Gson
- * for handling SudokuSieve objects.
+ * SieveJsonAdapter is a JSON TypeAdapter to be registered with Gson
+ * for handling Sieve objects.
  *
- * A SudokuSieve JSON object looks like the following:
+ * A Sieve JSON object looks like the following:
  * <code>
  * {
  *   "config": string,
@@ -25,7 +24,7 @@ import com.google.gson.stream.JsonWriter;
  * where `config` is a valid Sudoku configuration, and `items` are BigIntegers
  * as strings.
  */
-public class SudokuSieveJsonAdapter extends TypeAdapter<SudokuSieve> {
+public class SieveJsonAdapter extends TypeAdapter<Sieve> {
     /** Error message displayed when encountering unexpected json.*/
     static final String UNEXPECTED_NAME = "Unexpected name in sudoku sieve json: %s";
 
@@ -33,34 +32,35 @@ public class SudokuSieveJsonAdapter extends TypeAdapter<SudokuSieve> {
     static final String ITEM_NOT_ADDED = "Sieve item was not added: %s";
 
     /**
-     * Creates a new SudokuSieveJsonAdapter.
+     * Creates a new SieveJsonAdapter.
      */
-    public SudokuSieveJsonAdapter() {
+    public SieveJsonAdapter() {
         super();
     }
 
     @Override
-    public void write(JsonWriter writer, SudokuSieve sieve) throws IOException {
+    public void write(JsonWriter writer, Sieve sieve) throws IOException {
         writer.beginObject();
         writer.name("config");
-        writer.value(sieve.config().toString());
+        Sudoku config = sieve.config();
+        writer.value(config.toString());
         writer.name("items");
         writer.beginArray();
-        for (SudokuMask item : sieve.items(new ArrayList<>())) {
-            writer.value(item.toBigInt().toString());
+        for (Mask item : sieve.items(new ArrayList<>())) {
+            writer.value("0x" + item.toBigInt().toString(16));
         }
         writer.endArray();
         writer.endObject();
     }
 
     @Override
-    public SudokuSieve read(JsonReader reader) throws IOException {
+    public Sieve read(JsonReader reader) throws IOException {
         if (reader.peek() == JsonToken.NULL) {
             reader.nextNull();
             return null;
         }
         Sudoku config = null;
-        List<SudokuMask> items = new ArrayList<>();
+        List<Mask> items = new ArrayList<>();
 
         reader.beginObject();
         while (reader.hasNext()) {
@@ -72,9 +72,7 @@ public class SudokuSieveJsonAdapter extends TypeAdapter<SudokuSieve> {
                 case "items":
                     reader.beginArray();
                     while (reader.hasNext()) {
-                        String itemStr = reader.nextString();
-                        SudokuMask item = new SudokuMask(new BigInteger(itemStr));
-                        items.add(item);
+                        items.add(new Mask(reader.nextString()));
                     }
                     reader.endArray();
                     break;
@@ -84,11 +82,11 @@ public class SudokuSieveJsonAdapter extends TypeAdapter<SudokuSieve> {
         }
         reader.endObject();
 
-        SudokuSieve sieve = new SudokuSieve(config);
+        Sieve sieve = new Sieve(config);
         items.forEach(item -> {
-            if (!sieve.add(item)) {
+            if (!sieve.rawAdd(item)) {
                 throw new JsonParseException(
-                    String.format(ITEM_NOT_ADDED, item.toBigInt().toString())
+                    String.format(ITEM_NOT_ADDED, item.toBigInt().toString(16))
                 );
             }
         });
