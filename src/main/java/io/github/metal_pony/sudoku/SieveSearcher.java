@@ -2,15 +2,12 @@ package io.github.metal_pony.sudoku;
 
 import java.io.IOException;
 import java.util.ArrayList;
-import java.util.HashMap;
 import java.util.List;
-import java.util.Map;
 import java.util.concurrent.ArrayBlockingQueue;
 import java.util.concurrent.BlockingQueue;
 import java.util.concurrent.LinkedBlockingQueue;
 import java.util.concurrent.ThreadPoolExecutor;
 import java.util.concurrent.TimeUnit;
-import java.util.concurrent.atomic.AtomicLong;
 import java.util.function.BiPredicate;
 
 import com.google.gson.JsonParseException;
@@ -19,144 +16,69 @@ import com.google.gson.stream.JsonReader;
 import com.google.gson.stream.JsonToken;
 import com.google.gson.stream.JsonWriter;
 
-import io.github.metal_pony.sudoku.SieveSearcher.Node.NodeJsonAdapter;
-
 /**
  * Used to perform a hitting-set puzzle search using a sieve.
  */
 public class SieveSearcher {
-  public static class Node {
-    Node prev;
-    Mask mask;
-    Mask seen;
-    int[] choices;
-    int index;
-    Node(Node prev, Mask mask, Mask seen, Mask choices) {
-      this.prev = prev;
-      this.mask = new Mask(mask);
-      this.seen = new Mask(seen);
-      this.choices = choices.toIndicesCached();
-      this.index = this.choices.length;
-      rotate();
-    }
-    int current() {
-      return (this.index >= 0) ? this.choices[this.index] : -1;
-    }
-    // Rotates this node to its alternative choice.
-    boolean rotate() {
-      if (index < 0) return false;
+  Sieve sieve;
+  private BiPredicate<SieveSearcher,Sudoku> callback;
 
-      if (index < choices.length) {
-        mask.unsetBit(choices[index]);
-        seen.setBit(choices[index]);
-      }
-      do {
-        index--;
-      } while (index >= 0 && seen.testBit(choices[index]));
-      if (index < 0) return false;
+  volatile int maxClues;
+  volatile long sieveChecks;
+  volatile long puzzleChecks;
+  volatile boolean active;
 
-      mask.setBit(choices[index]);
-      return true;
-    }
-    // Creates a new Node with choices extended from this one.
-    Node next(Sieve sieve) {
-      if (index < 0) return null;
-      Mask item = sieve.firstNotOverlapping(mask);
-      if (item == null) return null;
-      return new Node(this, mask, seen, item);
-    }
-    public Map<String,Object> toMap() {
-      return new HashMap<String, Object>(){{
-        put("mask", mask.toStringDots());
-        put("seen", seen.toStringDots());
-        put("choices", choices);
-        put("index", index);
-        put("prev", prev == null ? "null" : prev.toMap());
-      }};
-    }
+  BlockingQueue<Node> nodes;
+  int breakoutThreshold = 12;
+  int queueMaxTarget = 64;
+  ThreadPoolExecutor pool;
 
-    public static class NodeJsonAdapter extends TypeAdapter<Node> {
-      /** Error message displayed when encountering unexpected json.*/
-      static final String UNEXPECTED_NAME = "Unexpected name in Node json: %s";
-
-      @Override
-      public void write(JsonWriter writer, Node n) throws IOException {
-        writer.beginObject();
-        if (n.prev != null) {
-          writer.name("prev");
-          write(writer, n.prev);
-        }
-        writer.name("mask").value(n.mask.toStringDots());
-        writer.name("seen").value(n.seen.toStringDots());
-        // writer.name("mask").value("0x" + n.mask.toBigInt().toString(16));
-        // writer.name("seen").value("0x" + n.seen.toBigInt().toString(16));
-        writer.name("index").value(n.index);
-        writer.name("choices");
-        writer.beginArray();
-        for (int choice : n.choices) {
-          writer.value(choice);
-        }
-        writer.endArray();
-        writer.endObject();
-      }
-
-      @Override
-      public Node read(JsonReader reader) throws IOException {
-        if (reader.peek() == JsonToken.NULL) {
-          reader.nextNull();
-          return null;
-        }
-
-        Node node = new Node(null, new Mask(), new Mask(), new Mask());
-        reader.beginObject();
-        while (reader.hasNext()) {
-          String name = reader.nextName();
-          switch (name) {
-            case "prev":
-              node.prev = read(reader);
-              break;
-            case "mask":
-              node.mask = new Mask(reader.nextString());
-              break;
-            case "seen":
-              node.seen = new Mask(reader.nextString());
-              break;
-            case "index":
-              node.index = reader.nextInt();
-              break;
-            case "choices":
-              List<Integer> choicesList = new ArrayList<>();
-              reader.beginArray();
-              while (reader.hasNext()) {
-                choicesList.add(reader.nextInt());
-              }
-              reader.endArray();
-              node.choices = new int[choicesList.size()];
-              for (int i = 0; i < choicesList.size(); i++) {
-                node.choices[i] = choicesList.get(i);
-              }
-              break;
-            default:
-              throw new JsonParseException(String.format(UNEXPECTED_NAME, name));
-          }
-        }
-        reader.endObject();
-        return node;
-      }
-    }
+  /**
+   * Creates a new Searcher for the given Sieve, targetting puzzles with at most maxClues,
+   * and invoking callback (synchronously) when puzzles are found.
+   * @param sieve
+   * @param maxClues
+   * @param callback
+   */
+  public SieveSearcher(
+    Sieve sieve,
+    int maxClues,
+    BiPredicate<SieveSearcher,Sudoku> callback
+  ) {
+    this.sieve = sieve;
+    this.callback = callback;
+    this.maxClues = maxClues;
+    this.sieveChecks = 0L;
+    this.puzzleChecks = 0L;
+    this.active = true;
+    this.nodes = new LinkedBlockingQueue<>();
   }
 
-  void printf(String format, Object... args) {
-    System.out.printf(format, args);
-  }
-  void println(String str) {
-    System.out.println(str);
+  /**
+   * Sets the callback function that is triggered when a puzzle is found.
+   * The function should return true to continue the search, or false to terminate it.
+   * @param callback Function called for each puzzle found.
+   */
+  public void setCallback(BiPredicate<SieveSearcher,Sudoku> callback) {
+    this.callback = callback;
   }
 
+  /**
+   * Gets the Sieve associated with this searcher.
+   * @return Sieve
+   */
+  public Sieve getSieve() {
+    return sieve;
+  }
+
+  /**
+   * Performs a search from the given Node
+   * @param rootNode
+   */
   public void search(Node rootNode) {
     if (rootNode == null) rootNode = getRootNodeFromMask(null);
-    Sieve sieve = group.getClone();
-    Sudoku solution = sieve.config();
+    Sieve clone = this.sieve.getClone();
+    Sudoku solution = clone.config();
     // printf("Solution:\n%s\n", solution.toString());
     // printf("Sieve:\n{items: %d}\n", sieve.size());
     // Node root = new Node(null, baseMask, baseMask, rootItem);
@@ -164,9 +86,9 @@ public class SieveSearcher {
       "Search([%d] %s) { sieve: %d; totalSieveChks: %d; totalPuzzChks: %d }\n",
       rootNode.mask.bitCount(),
       solution.filterStr(rootNode.mask),
-      sieve.size(),
-      sieveChecks.get(),
-      puzzleChecks.get()
+      clone.size(),
+      sieveChecks,
+      puzzleChecks
     );
 
     Node node = rootNode;
@@ -184,7 +106,7 @@ public class SieveSearcher {
 
       _sc++;
       _totalSC++;
-      if (sieve.doesMaskSatisfy(mask)) {
+      if (clone.doesMaskSatisfy(mask)) {
       // if (sieveSatisfied) {
         Sudoku maskedGrid = solution.filter(mask);
         int flag = maskedGrid.solutionsFlag();
@@ -195,29 +117,31 @@ public class SieveSearcher {
         // if (isPuzzle) {
           // puzzles++;
           // maxClues = mask.bitCount();
-          synchronized (this) {
-            maxClues = Math.min(maxClues, mask.bitCount());
-          }
-          sieveChecks.getAndAdd(_sc);
+          maxClues = Math.min(maxClues, mask.bitCount());
+          sieveChecks += _sc;
           _sc = 0L;
-          puzzleChecks.getAndAdd(_pc);
+          puzzleChecks += _pc;
           _pc = 0L;
           // System.out.printf("%d [%d] %s\n", puzzles, numBits, maskedGrid.toString());
-          if (!callback.test(this, maskedGrid)) {
-            active = false;
-            break;
+          synchronized (this) {
+            if (!callback.test(this, maskedGrid)) {
+              active = false;
+              break;
+            }
           }
         } else {
           int count = 0;
           for (Sudoku _solution : maskedGrid.solutions()) {
-            if (sieve.add(solution.diffMask(_solution))) {
-              break;
-            }
-            if (++count >= 8) break;
+            Mask item = solution.diffMask(_solution);
+            // if ((item.bitCount() > 0 && clone.add(item)) || ++count >= 8) break;
+            // I think we can't use count to break, because the sieve may require more items to continue.
+            // If maskedGrid is particularly sparse, then solutions may differ greatly,
+            // and add will likely fail many times. We should ensure at least one item is added.
+            if ((item.bitCount() > 0 && clone.add(item))) break;
           }
 
           if (mask.bitCount() < maxClues) {
-            Node extended = node.next(sieve);
+            Node extended = node.next(clone);
             if (extended != null) {
               node = extended;
               continue;
@@ -226,7 +150,7 @@ public class SieveSearcher {
         }
       } else {
         if (mask.bitCount() < maxClues) {
-          Node next = node.next(sieve);
+          Node next = node.next(clone);
           if (next != null) {
             if (
               mask.bitCount() < breakoutThreshold
@@ -255,11 +179,18 @@ public class SieveSearcher {
     if (node != null) {
       nodes.offer(node);
     }
-    sieveChecks.getAndAdd(_sc);
-    puzzleChecks.getAndAdd(_pc);
+    sieveChecks += _sc;
+    puzzleChecks += _pc;
     printf("Search finished; added sieveChecks: %d; puzzleChecks: %d\n", _totalSC, _totalPC);
   }
 
+  /**
+   * Initiates an asynchronous search from the given Node.
+   * @param rootNode Root Node to search from. If null,
+   * @param numThreads Number of threads to use.
+   * @param queueMaxTarget
+   * @param breakoutThreshold
+   */
   public void searchAsync(
     Node rootNode,
     int numThreads,
@@ -277,10 +208,10 @@ public class SieveSearcher {
       throw new IllegalStateException("Could not queue root node for search");
     }
     this.active = true;
-    Sieve sieve = group.getClone();
-    Sudoku solution = sieve.config();
+    Sieve clone = this.sieve.getClone();
+    Sudoku solution = clone.config();
     printf("Solution:\n%s\n", solution.toString());
-    printf("Sieve:\n{items: %d}\n", sieve.size());
+    printf("Sieve:\n{items: %d}\n", clone.size());
 
     initPool(numThreads);
   }
@@ -298,69 +229,87 @@ public class SieveSearcher {
     this.breakoutThreshold = breakoutThreshold;
     this.queueMaxTarget = queueMaxTarget;
     this.active = true;
-    Sieve sieve = group.getClone();
-    Sudoku solution = sieve.config();
+    Sieve clone = this.sieve.getClone();
+    Sudoku solution = clone.config();
     printf("Solution: %s\n", solution.toString());
-    printf("Sieve: {items: %d}\n", sieve.size());
+    printf("Sieve: {items: %d}\n", clone.size());
     printf("{ #nodes: %d; sieveChecks: %d; puzzleChecks: %d; maxClues: %d }\n",
       nodes.size(),
-      sieveChecks.get(),
-      puzzleChecks.get(),
+      sieveChecks,
+      puzzleChecks,
       maxClues
     );
     initPool(numThreads);
   }
 
-  SieveGroup group;
-  int maxClues;
-  AtomicLong sieveChecks;
-  AtomicLong puzzleChecks;
-  BlockingQueue<Node> nodes;
-  volatile boolean active;
-  private BiPredicate<SieveSearcher,Sudoku> callback;
-  int breakoutThreshold = 12;
-  int queueMaxTarget = 64;
-  ThreadPoolExecutor pool;
-
-  SieveSearcher(
-    Sieve sieve,
-    int maxClues,
-    BiPredicate<SieveSearcher,Sudoku> callback
-  ) {
-    this.group = new SieveGroup(sieve);
-    this.maxClues = maxClues;
-    this.sieveChecks = new AtomicLong();
-    this.puzzleChecks = new AtomicLong();
-    this.nodes = new LinkedBlockingQueue<>();
-    this.active = true;
-    this.callback = callback;
+  public synchronized void pause() {
+    this.active = false;
   }
 
-  public void setCallback(BiPredicate<SieveSearcher,Sudoku> callback) {
-    this.callback = callback;
+  public void resume() {
+
   }
 
-  public Sieve getSieve() {
-    return group.master;
+  public boolean waitForPoolToDrain() {
+    if (pool == null) return true;
+    try {
+      pool.awaitTermination(1L, TimeUnit.HOURS);
+      return true;
+    } catch (InterruptedException e) {
+      e.printStackTrace();
+    }
+    return false;
   }
 
-  private static class SieveGroup {
-    Sieve master;
+  /**
+   * Shuts down the Searcher's thread pool, blocking for up to 1 hour while
+   * the threads finish their work.
+   * @return True if the shutdown was graceful; otherwise false (thread interruption).
+   */
+  public boolean shutdown() {
+    pause();
+    pool.shutdown();
+    return waitForPoolToDrain();
+  }
 
-    SieveGroup(Sieve master) {
-      this.master = master;
+  /**
+   * Creates a Node to be used as the root of the search function,
+   * @param mask
+   * @return
+   */
+  public Node getRootNodeFromMask(Mask mask) {
+    Sieve clone = this.sieve.getClone();
+    if (mask == null) mask = new Mask();
+
+    // First check that mask isn't a valid puzzle.
+    Sudoku p = clone.config().filter(mask);
+    if (p.solutionsFlag() == 1) {
+      System.out.println("🚨 Cannot create search root node because given mask is a valid puzzle!");
+      return null;
     }
 
-    Sieve getClone() {
-      return new Sieve(master) {
-        @Override
-        public synchronized boolean add(Mask item) {
-          boolean result = super.add(item);
-          if (result) master.rawAdd(item);
-          return result;
-        }
-      };
+    Mask rootItem = clone.firstNotOverlapping(mask);
+    int seedLevel = 2;
+    while ((clone.isEmpty() || rootItem == null)) {
+      if (clone.isEmpty()) {
+        System.out.println("⚠️ Sieve source is empty!");
+      } else {
+        System.out.printf("⚠️ All sieve items overlap given mask {items: %d} !\n", clone.size());
+      }
+
+      if (seedLevel >= 5) {
+        System.out.println("🚨 Sieve cannot be seeded further.");
+        return null;
+      }
+
+      System.out.printf("Seeding sieve, level %d... ", seedLevel);
+      clone.seed(seedLevel, Runtime.getRuntime().availableProcessors());
+      System.out.printf("Done {items: %d}.\n", clone.size());
+      seedLevel++;
+      rootItem = clone.firstNotOverlapping(mask);
     }
+
+    return new Node(null, mask, mask, rootItem);
   }
 
   private void initPool(int numThreads) {
@@ -403,76 +352,6 @@ public class SieveSearcher {
     });
   }
 
-  public synchronized void pause() {
-    this.active = false;
-  }
-
-  public void resume() {
-
-  }
-
-  public boolean waitForPoolToDrain() {
-    if (pool == null) return true;
-    try {
-      pool.awaitTermination(1L, TimeUnit.HOURS);
-      return true;
-    } catch (InterruptedException e) {
-      e.printStackTrace();
-    }
-    return false;
-  }
-
-  /**
-   * Shuts down the Searcher's thread pool, blocking for up to 1 hour while
-   * the threads finish their work.
-   * @return True if the shutdown was graceful; otherwise false (thread interruption).
-   */
-  public boolean shutdown() {
-    pause();
-    pool.shutdown();
-    return waitForPoolToDrain();
-  }
-
-  /**
-   * Creates a Node to be used as the root of the search function,
-   * @param mask
-   * @return
-   */
-  public Node getRootNodeFromMask(Mask mask) {
-    Sieve sieve = group.getClone();
-    if (mask == null) mask = new Mask();
-
-    // First check that mask isn't a valid puzzle.
-    Sudoku p = sieve.config().filter(mask);
-    if (p.solutionsFlag() == 1) {
-      System.out.println("🚨 Cannot create search root node because given mask is a valid puzzle!");
-      return null;
-    }
-
-    Mask rootItem = sieve.firstNotOverlapping(mask);
-    int seedLevel = 2;
-    while ((sieve.isEmpty() || rootItem == null)) {
-      if (sieve.isEmpty()) {
-        System.out.println("⚠️ Sieve source is empty!");
-      } else {
-        System.out.printf("⚠️ All sieve items overlap given mask {items: %d} !\n", sieve.size());
-      }
-
-      if (seedLevel >= 5) {
-        System.out.println("🚨 Sieve cannot be seeded further.");
-        return null;
-      }
-
-      System.out.printf("Seeding sieve, level %d... ", seedLevel);
-      sieve.seed(seedLevel, Runtime.getRuntime().availableProcessors());
-      System.out.printf("Done {items: %d}.\n", sieve.size());
-      seedLevel++;
-      rootItem = sieve.firstNotOverlapping(mask);
-    }
-
-    return new Node(null, mask, mask, rootItem);
-  }
-
   public static class SieveSearcherTypeAdapter extends TypeAdapter<SieveSearcher> {
     /** Error message displayed when encountering unexpected json.*/
     static final String UNEXPECTED_NAME = "Unexpected name in Node json: %s";
@@ -484,7 +363,7 @@ public class SieveSearcher {
 
       writer.beginObject();
       writer.name("sieve");
-      sieveAdapter.write(writer, searcher.group.master);
+      sieveAdapter.write(writer, searcher.sieve);
       writer.name("maxClues").value(searcher.maxClues);
       writer.name("sieveChecks").value(searcher.sieveChecks);
       writer.name("puzzleChecks").value(searcher.puzzleChecks);
@@ -517,16 +396,16 @@ public class SieveSearcher {
         String name = reader.nextName();
         switch (name) {
           case "sieve":
-            searcher.group.master = sieveAdapter.read(reader);
+            searcher.sieve = sieveAdapter.read(reader);
             break;
           case "maxClues":
             searcher.maxClues = reader.nextInt();
             break;
           case "sieveChecks":
-            searcher.sieveChecks.set(reader.nextLong());
+            searcher.sieveChecks = reader.nextLong();
             break;
           case "puzzleChecks":
-            searcher.puzzleChecks.set(reader.nextLong());
+            searcher.puzzleChecks = reader.nextLong();
             break;
           case "nodes":
             reader.beginArray();
@@ -542,5 +421,124 @@ public class SieveSearcher {
       reader.endObject();
       return searcher;
     }
+  }
+
+  public static class Node {
+    Node prev;
+    Mask mask;
+    Mask seen;
+    int[] choices;
+    int index;
+    Node(Node prev, Mask mask, Mask seen, Mask choices) {
+      this.prev = prev;
+      this.mask = new Mask(mask);
+      this.seen = new Mask(seen);
+      this.choices = choices.toIndicesCached();
+      this.index = this.choices.length;
+      rotate();
+    }
+    int current() {
+      return (this.index >= 0) ? this.choices[this.index] : -1;
+    }
+    // Rotates this node to its alternative choice.
+    boolean rotate() {
+      if (index < 0) return false;
+
+      if (index < choices.length) {
+        mask.unsetBit(choices[index]);
+        seen.setBit(choices[index]);
+      }
+      do {
+        index--;
+      } while (index >= 0 && seen.testBit(choices[index]));
+      if (index < 0) return false;
+
+      mask.setBit(choices[index]);
+      return true;
+    }
+    // Creates a new Node with choices extended from this one.
+    Node next(Sieve sieve) {
+      if (index < 0) return null;
+      Mask item = sieve.firstNotOverlapping(mask);
+      if (item == null) return null;
+      return new Node(this, mask, seen, item);
+    }
+  }
+
+  public static class NodeJsonAdapter extends TypeAdapter<Node> {
+    /** Error message displayed when encountering unexpected json.*/
+    static final String UNEXPECTED_NAME = "Unexpected name in Node json: %s";
+
+    @Override
+    public void write(JsonWriter writer, Node n) throws IOException {
+      writer.beginObject();
+      if (n.prev != null) {
+        writer.name("prev");
+        write(writer, n.prev);
+      }
+      writer.name("mask").value(n.mask.toStringDots());
+      writer.name("seen").value(n.seen.toStringDots());
+      // writer.name("mask").value("0x" + n.mask.toBigInt().toString(16));
+      // writer.name("seen").value("0x" + n.seen.toBigInt().toString(16));
+      writer.name("index").value(n.index);
+      writer.name("choices");
+      writer.beginArray();
+      for (int choice : n.choices) {
+        writer.value(choice);
+      }
+      writer.endArray();
+      writer.endObject();
+    }
+
+    @Override
+    public Node read(JsonReader reader) throws IOException {
+      if (reader.peek() == JsonToken.NULL) {
+        reader.nextNull();
+        return null;
+      }
+
+      Node node = new Node(null, new Mask(), new Mask(), new Mask());
+      reader.beginObject();
+      while (reader.hasNext()) {
+        String name = reader.nextName();
+        switch (name) {
+          case "prev":
+            node.prev = read(reader);
+            break;
+          case "mask":
+            node.mask = new Mask(reader.nextString());
+            break;
+          case "seen":
+            node.seen = new Mask(reader.nextString());
+            break;
+          case "index":
+            node.index = reader.nextInt();
+            break;
+          case "choices":
+            List<Integer> choicesList = new ArrayList<>();
+            reader.beginArray();
+            while (reader.hasNext()) {
+              choicesList.add(reader.nextInt());
+            }
+            reader.endArray();
+            node.choices = new int[choicesList.size()];
+            for (int i = 0; i < choicesList.size(); i++) {
+              node.choices[i] = choicesList.get(i);
+            }
+            break;
+          default:
+            throw new JsonParseException(String.format(UNEXPECTED_NAME, name));
+        }
+      }
+      reader.endObject();
+      return node;
+    }
+  }
+
+  private static void printf(String format, Object... args) {
+    System.out.printf(format, args);
+  }
+  private static void println(String str) {
+    System.out.println(str);
   }
 }
