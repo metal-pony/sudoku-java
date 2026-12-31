@@ -36,7 +36,8 @@ public abstract class Node<T> {
     }
 
     /**
-     * @return Whether any next Nodes exist.
+     * Gets whether a next Node exists.
+     * @return True if there is a next Node; otherwise false.
      */
     public abstract boolean hasNext();
 

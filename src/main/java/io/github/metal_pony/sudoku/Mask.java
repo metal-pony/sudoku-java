@@ -440,6 +440,11 @@ public class Mask implements Comparable<Mask>, Comparator<Mask> {
     }
 
     private static Map<Mask, int[]> indicesCache = new HashMap<>();
+
+    /**
+     * Gets the array of set bit indices from cache, or creates a new array and caches it.
+     * @return An array of set bit indices.
+     */
     public int[] toIndicesCached() {
         synchronized (Mask.class) {
             int[] mbrs = indicesCache.get(this);

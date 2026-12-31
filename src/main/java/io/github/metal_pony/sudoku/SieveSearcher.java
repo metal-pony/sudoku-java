@@ -36,9 +36,9 @@ public class SieveSearcher {
   /**
    * Creates a new Searcher for the given Sieve, targetting puzzles with at most maxClues,
    * and invoking callback (synchronously) when puzzles are found.
-   * @param sieve
-   * @param maxClues
-   * @param callback
+   * @param sieve Sieve
+   * @param maxClues Max clues for puzzle search
+   * @param callback Called when a puzzle is found
    */
   public SieveSearcher(
     Sieve sieve,
@@ -73,7 +73,7 @@ public class SieveSearcher {
 
   /**
    * Performs a search from the given Node
-   * @param rootNode
+   * @param rootNode Root Node
    */
   public void search(Node rootNode) {
     if (rootNode == null) rootNode = getRootNodeFromMask(null);
@@ -188,8 +188,8 @@ public class SieveSearcher {
    * Initiates an asynchronous search from the given Node.
    * @param rootNode Root Node to search from. If null,
    * @param numThreads Number of threads to use.
-   * @param queueMaxTarget
-   * @param breakoutThreshold
+   * @param queueMaxTarget Target number of search head nodes held in the internal queue.
+   * @param breakoutThreshold Number of clues in which a node cannot split into a separate search head
    */
   public void searchAsync(
     Node rootNode,
@@ -216,6 +216,12 @@ public class SieveSearcher {
     initPool(numThreads);
   }
 
+  /**
+   * Initiates an asynchronous search. Search head queue of Nodes is expected to already be populated.
+   * @param numThreads Number of threads to use.
+   * @param queueMaxTarget Target number of search head nodes held in the internal queue.
+   * @param breakoutThreshold Number of clues in which a node cannot split into a separate search head
+   */
   public void continueSearchAsync(
     int numThreads,
     int queueMaxTarget,
@@ -242,15 +248,27 @@ public class SieveSearcher {
     initPool(numThreads);
   }
 
+  /**
+   * Deactivates the search. Will cause internal threads to stop.
+   */
   public synchronized void pause() {
     this.active = false;
   }
 
-  public void resume() {
-
+  /**
+   * Resumes search with the given number of threads.
+   * @param numThreads Number of threads to use.
+   */
+  public synchronized void resume(int numThreads) {
+    this.active = true;
+    initPool(numThreads);
   }
 
-  public boolean waitForPoolToDrain() {
+  /**
+   * Blocks until the pool work is finished. Up to one hour.
+   * Only call after pool shutdown.
+   */
+  private boolean waitForPoolToDrain() {
     if (pool == null) return true;
     try {
       pool.awaitTermination(1L, TimeUnit.HOURS);
@@ -269,13 +287,15 @@ public class SieveSearcher {
   public boolean shutdown() {
     pause();
     pool.shutdown();
-    return waitForPoolToDrain();
+    boolean success = waitForPoolToDrain();
+    pool = null;
+    return success;
   }
 
   /**
    * Creates a Node to be used as the root of the search function,
-   * @param mask
-   * @return
+   * @param mask Used as the seen mask for a root Node. If null, fallback is empty mask.
+   * @return New Node to use as a search head, or null if a Node could not be generated.
    */
   public Node getRootNodeFromMask(Mask mask) {
     Sieve clone = this.sieve.getClone();
@@ -352,9 +372,19 @@ public class SieveSearcher {
     });
   }
 
+  /**
+   * SieveSearcherTypeAdapter
+   */
   public static class SieveSearcherTypeAdapter extends TypeAdapter<SieveSearcher> {
     /** Error message displayed when encountering unexpected json.*/
     static final String UNEXPECTED_NAME = "Unexpected name in Node json: %s";
+
+    /**
+     * Creates a new SieveSearcherTypeAdapter.
+     */
+    public SieveSearcherTypeAdapter() {
+        super();
+    }
 
     @Override
     public void write(JsonWriter writer, SieveSearcher searcher) throws IOException {
@@ -423,6 +453,9 @@ public class SieveSearcher {
     }
   }
 
+  /**
+   * Node
+   */
   public static class Node {
     Node prev;
     Mask mask;
@@ -465,9 +498,19 @@ public class SieveSearcher {
     }
   }
 
+  /**
+   * NodeJsonAdapter
+   */
   public static class NodeJsonAdapter extends TypeAdapter<Node> {
     /** Error message displayed when encountering unexpected json.*/
     static final String UNEXPECTED_NAME = "Unexpected name in Node json: %s";
+
+    /**
+     * Creates a new NodeJsonAdapter.
+     */
+    public NodeJsonAdapter() {
+        super();
+    }
 
     @Override
     public void write(JsonWriter writer, Node n) throws IOException {

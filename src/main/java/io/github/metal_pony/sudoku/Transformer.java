@@ -206,6 +206,7 @@ public class Transformer {
     /**
      * Adds random row swaps in the given band.
      * May occasionally choose to add no swaps at all.
+     * @param band [0..2] Band index.
      * @return This Transformer for convenience.
      */
     public Transformer randomizeBandRows(int band) {
@@ -228,6 +229,7 @@ public class Transformer {
     /**
      * Adds random column swaps in the given stack.
      * May occasionally choose to add no swaps at all.
+     * @param stack [0..2] Stack index.
      * @return This Transformer for convenience.
      */
     public Transformer randomizeStackCols(int stack) {
