@@ -348,8 +348,23 @@ public class Sieve {
      */
     public void seed(int level, int threads) {
         List<Runnable> seedWork = new ArrayList<>();
+        Sieve master = this;
         fullPrintCombos(level).forEach(mask -> {
-            seedWork.add(() -> searchForUAs(mask));
+            seedWork.add(() -> {
+                // The synchronization of isDerivative and rawAdd is a bottleneck
+                // (rawAdd is blocked during item iteration in isDerivative),
+                // To alleviate this, each combo mask search is done with a separate sieve.
+                // rawAdd is hooked back into the original sieve, which is a negligent bottleneck.
+                Sieve sieve = new Sieve(master._config) {
+                    @Override
+                    public boolean rawAdd(Mask item) {
+                        boolean result = super.rawAdd(item);
+                        if (result) master.rawAdd(item);
+                        return result;
+                    }
+                };
+                sieve.searchForUAs(mask);
+            });
         });
         Main.runWithThreads(seedWork, threads);
     }
@@ -447,12 +462,10 @@ public class Sieve {
     public boolean validate(Mask mask) {
         Sudoku p = _config.filter(new Mask(mask).flip());
         int emptyCells = p.numEmptyCells();
+        if (p.isFull() || p.isEmpty()) return false;
         p.reduce();
-        return (
-            emptyCells > 0 &&
-            p.numEmptyCells() == emptyCells &&
-            p.doBranchesSolveUniquely()
-        );
+        if (p.numEmptyCells() != emptyCells) return false;
+        return p.doBranchesSolveUniquely();
     }
 
     /**
@@ -502,12 +515,10 @@ public class Sieve {
      * @return True if the item was verified as a non-duplicate unavoidable set
      * and added to the sieve; otherwise false.
      */
-    public synchronized boolean add(Mask item) {
-        if (!isDerivative(item) && validate(item)) {
-            rawAdd(item);
-            return true;
-        }
-        return false;
+    public boolean add(Mask item) {
+        // Note: validate is designed to fail for any derivative,
+        // but checking derivatives first is a significant speedup.
+        return !isDerivative(item) && validate(item) && rawAdd(item);
     }
 
     /**
@@ -526,11 +537,20 @@ public class Sieve {
     public int searchForUAs(Mask searchSpace) {
         int addedCount = 0;
         Sudoku puzzle = _config.filter(new Mask(searchSpace).flip());
-        for (Sudoku solution : puzzle.solutions()) {
-            if (add(_config.diffMask(solution))) {
+
+        // Collect all solution diffs and sort by bitcount.
+        // Diffs with fewest bitcounts are most likely to be the proper unavoidable sets.
+        // Validating them is fast.
+        // Getting them in first lets the higher bitcount derivatives fail fast.
+        List<Mask> diffs = new ArrayList<>();
+        puzzle.solutions().forEach(s -> diffs.add(_config.diffMask(s)));
+        diffs.sort((m1, m2) -> Integer.compare(m1.bitCount(), m2.bitCount()));
+        for (Mask diff : diffs) {
+            if (add(diff)) {
                 addedCount++;
             }
         }
+
         return addedCount;
     }
 
