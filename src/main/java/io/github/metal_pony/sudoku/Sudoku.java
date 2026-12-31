@@ -448,13 +448,24 @@ public class Sudoku {
      * @return Multiline string representation of the board.
      */
     public static String toFullString(int[] digits) {
+        return toFullString(digits, '.');
+    }
+
+    /**
+     * Builds a multiline string representation of the given sudoku board,
+     * including spacing and region borders.
+     * @param digits Sudoku board digits.
+     * @param emptySpaceChar Character to use for empty cells.
+     * @return Multiline string representation of the board.
+     */
+    public static String toFullString(int[] digits, char emptySpaceChar) {
         StringBuilder strb = new StringBuilder("  ");
         String lineSep = System.lineSeparator();
         for (int i = 0; i < SPACES; i++) {
             if (digits[i] > 0) {
                 strb.append(digits[i]);
             } else {
-                strb.append('.');
+                strb.append(emptySpaceChar);
             }
 
             // Print pipe between region columns
@@ -2621,11 +2632,29 @@ public class Sudoku {
     }
 
     /**
+     * Builds a multiline string representation of this sudoku, including spacing and region borders.
+     * @param emptySpaceChar Character to use for empty cells.
+     * @return Multiline string representation of the board.
+     */
+    public String toFullString(char emptySpaceChar) {
+        return toFullString(digits, emptySpaceChar);
+    }
+
+    /**
      * Builds a multiline string representation of this sudoku, including region borders.
      * @return Multiline string representation of the board.
      */
     public String toMedString() {
         return toMedString(digits);
+    }
+
+    /**
+     * Builds a multiline string representation of this sudoku, including region borders.
+     * @param emptySpaceChar Character to use for empty cells.
+     * @return Multiline string representation of the board.
+     */
+    public String toMedString(char emptySpaceChar) {
+        return toMedString(digits, emptySpaceChar);
     }
 
     /**
