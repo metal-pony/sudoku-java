@@ -3,7 +3,6 @@ package io.github.metal_pony.sudoku;
 import java.math.BigInteger;
 import java.util.ArrayList;
 import java.util.Arrays;
-import java.util.BitSet;
 import java.util.Comparator;
 import java.util.HashMap;
 import java.util.List;
@@ -23,26 +22,6 @@ import io.github.metal_pony.sudoku.util.StringsUtil;
  * via `intersects(other)`.
  */
 public class Mask implements Comparable<Mask>, Comparator<Mask> {
-    /**
-     * Constructs a BitSet representation of the given BigInt mask.
-     * Sudoku cells are mapped to the BitSet's indices.
-     * @param bigint BigInteger mask representation.
-     * @return New BitSet.
-     */
-    public static BitSet sudokuValueOf(BigInteger bigint) {
-        if (bigint.bitLength() > SPACES) {
-            throw new IllegalArgumentException("BigInteger must represent an 81-bit Sudoku mask");
-        }
-
-        BitSet result = new BitSet(SPACES);
-        for (int cellIndex = 0; cellIndex < SPACES; cellIndex++) {
-            if (bigint.testBit(SPACES - 1 - cellIndex)) {
-                result.set(cellIndex);
-            }
-        }
-        return result;
-    }
-
     /** Number of bytes used to store Mask data.*/
     public static final int NUM_BYTES = 11;
 
